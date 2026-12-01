@@ -1,0 +1,56 @@
+/* Mobile readability and tap-target improvements. Loaded after visual themes. */
+@media (max-width: 520px) {
+  .stage-heading p, .play-hint, .game-footer button, .booster,
+  .score-guidance, .stat-label, .rank-mode, .difficulty-badge,
+  .chapter-label, .rank-period > button, .rank-period > span,
+  .rank-stage-select, .ranking-banner small, .rank-person small,
+  .ranking-profile summary, .ranking-profile form label,
+  .ranking-profile form button, .ranking-profile > p,
+  .result-ranking small, .result-ranking strong, .ranking-reset,
+  .ranking-empty small, .map-legend, .chapter-intro > span,
+  .chapter-intro p, .map-fifty .map-level > small {
+    font-size: max(11px, 0.6875rem) !important;
+    line-height: 1.35;
+  }
+  .rank-person strong, .ranking-banner strong,
+  .rank-points, .score-display strong { font-size: 14px; }
+  .rank-period > button, .game-footer button,
+  .ranking-profile form button { min-height: 44px; }
+  .chapter-label, .rank-mode, .difficulty-badge { min-height: 28px; }
+  .map-fifty .map-level { min-height: 78px; }
+  .map-fifty .map-level > small { line-height: 1.15; overflow-wrap: anywhere; }
+  .stage-heading p { display: block; }
+}
+@media (max-width: 360px) {
+  .stage-heading p { display: block; font-size: 11px !important; }
+  .game-footer button { min-width: 0; flex: 1; }
+  .chapter-label, .rank-mode, .difficulty-badge { padding-inline: 5px; }
+}
+
+/* Reduce competing navigation actions without removing access to features. */
+.more-nav { display:none !important; }
+.backup-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; }
+.backup-actions button { min-height:44px; border:1px solid #cfe0d2; background:#eef8ee; border-radius:13px; font-size:12px; font-weight:700; padding:8px; color:#547a68; }
+.backup-field { display:flex; flex-direction:column; text-align:left; gap:6px; margin:15px 0; font-size:13px; font-weight:650; }
+.backup-field input { width:100%; min-height:44px; border:1px solid #cbded0; border-radius:12px; padding:10px; font-size:16px; background:#fff; color:#425d5a; }
+#backup-status { min-height:22px; font-size:12px; color:#8a6852; }
+@media(max-width:520px) {
+  #story-button,#help-button { display:none !important; }
+  .game-footer .more-nav { display:flex !important; }
+  .game-footer { justify-content:space-between; }
+  .game-footer button { flex:1; }
+  .backup-actions { grid-template-columns:1fr; }
+}
+
+/* V2 mobile readiness: retain useful strategy hints and readable auxiliary labels. */
+@media(max-width:520px) {
+  .play-hint { position:static; width:auto; height:auto; min-height:28px; overflow:visible; clip-path:none; padding:5px 8px; line-height:1.4; word-break:keep-all; }
+  .stage-heading .rank-mode,.stage-heading .chapter-label { min-height:44px; }
+  .companion-identity small,.promise-copy small,.promise-count,.fever-heading>span,.fever-heading strong,.combo-chip {font-size:12px !important; line-height:1.35;}
+  .companion-strip,.promise-strip { height:auto; min-height:48px; }
+  .companion-message { font-size:12px; }
+  .backup-field input,.ranking-profile input { font-size:16px; min-height:44px; }
+  .ranking-profile form>div { flex-wrap:wrap; }
+  .ranking-profile form>div>input { flex:1; min-width:120px; }
+  .ranking-profile form>div>button { min-height:44px; }
+}

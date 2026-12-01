@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ko" class="entry-pending">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="entry-critical">
+html.entry-pending body>:not(#startup-screen){display:none!important}
+.startup-screen{position:fixed;inset:0;z-index:10000;box-sizing:border-box;display:grid;place-items:center;padding:24px;background:#fff9e9;color:#3f4e40;font-family:system-ui,sans-serif;text-align:center;overflow:hidden}.startup-screen[hidden],.startup-screen [hidden],.entry-alert[hidden],.entry-alert-shade[hidden]{display:none!important}.startup-card{display:flex;flex-direction:column;width:min(100%,340px);max-height:100%;min-height:0;margin:auto}.startup-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}.startup-retry{flex:0 0 auto}.startup-brand{font-size:32px;font-weight:900}.startup-brand>svg{width:58px;height:68px;vertical-align:middle}.startup-step{font-size:16px;line-height:1.6}.startup-stages{display:flex;justify-content:space-between;list-style:none;padding:0;gap:8px;font-size:12px}.startup-stages>li>span{display:block}.startup-retry{min-height:50px;width:100%;margin-top:16px;border:0;border-radius:14px;background:#b65645;color:#fff;font:inherit;font-weight:750}.startup-error{font-size:14px;line-height:1.65;color:#963d45}
+</style>
+<script>
+(function(w,d){
+  'use strict';
+  var state=w.LumiEntryBootstrap={ready:false,failure:null,startedAt:w.performance.now()};
+  function paintFailure(message){
+    if(state.ready)return;
+    state.failure=String(message);
+    if(w.LumiEntry){w.LumiEntry.fail(state.failure);return;}
+    var screen=d.getElementById('startup-screen');if(!screen)return;
+    screen.hidden=false;screen.setAttribute('aria-busy','false');screen.setAttribute('data-state','error');
+    var step=d.getElementById('startup-step'),error=d.getElementById('startup-error'),retry=d.getElementById('startup-retry'),spinner=d.getElementById('startup-spinner');
+    if(step)step.textContent='준비를 마치지 못했어요';
+    if(error){error.textContent=state.failure;error.hidden=false;}
+    if(spinner)spinner.hidden=true;
+    if(retry){retry.hidden=false;retry.onclick=function(){w.location.reload();};retry.focus();}
+  }
+  state.fail=paintFailure;
+  w.addEventListener('error',function(event){
+    if(state.ready)return;
+    var target=event.target;
+    if(target&&target!==w&&(target.tagName==='SCRIPT'||target.tagName==='LINK'&&target.rel==='stylesheet'))paintFailure('게임 파일을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 불러와 주세요.');
+    else if(event.error||event.message)paintFailure('게임을 준비하는 중 문제가 생겼어요. 저장된 기록은 유지됩니다. 다시 불러와 주세요.');
+  },true);
+  w.addEventListener('unhandledrejection',function(){if(!state.ready)paintFailure('게임을 준비하는 중 문제가 생겼어요. 다시 불러와 주세요.');});
+  w.addEventListener('focusin',function(event){
+    if(state.ready||!state.failure||w.LumiEntry)return;
+    var screen=d.getElementById('startup-screen'),retry=d.getElementById('startup-retry');
+    if(screen&&retry&&!screen.contains(event.target)){event.stopImmediatePropagation();retry.focus();}
+  },true);
+  w.addEventListener('keydown',function(event){
+    if(state.ready||!state.failure||w.LumiEntry||event.isComposing)return;
+    if(['Tab','Enter','Escape'].indexOf(event.key)<0)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(event.key==='Enter')w.location.reload();else{var retry=d.getElementById('startup-retry');if(retry)retry.focus();}
+  },true);
+  d.addEventListener('DOMContentLoaded',function(){if(state.failure)paintFailure(state.failure);});
+  w.setTimeout(function(){if(!state.ready&&!state.failure)paintFailure('게임 준비가 오래 걸리고 있어요. 연결을 확인한 뒤 다시 불러와 주세요.');},20000);
+})(window,document);
+</script>
+<meta name="theme-color" content="#f3fbf7">
+<meta name="description" content="밭뭉치 친구들과 3매치 퍼즐을 풀고 나만의 햇살밭을 가꾸는 베지팡(Veggie Pang).">
+<title>베지팡(Veggie Pang) · 햇살밭의 밭뭉치</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg?v=2d96b5dff3b6">
+<link rel="stylesheet" href="styles.css?v=4dfa80d0b6c2">
+<link rel="stylesheet" href="mobile.css?v=f33a57b0d053">
+<link rel="stylesheet" href="motion.css?v=29e434b09a66">
+<link rel="stylesheet" href="polish.css?v=b952fd4cc32e">
+<link rel="stylesheet" href="story.css?v=1c94b0b52c9a">
+<link rel="stylesheet" href="sensory.css?v=f1bb0365713f">
+<link rel="stylesheet" href="world.css?v=a834908674b3">
+<link rel="stylesheet" href="plush.css?v=2ea826fd6e73">
+<link rel="stylesheet" href="accessibility.css?v=4c963a9f8059">
+<link rel="stylesheet" href="home-v2.css?v=363e43c3ae72">
+<link rel="stylesheet" href="fun-loop.css?v=bec90a7d0ac6">
+<link rel="stylesheet" href="experience.css?v=a0f1282c7882">
+<link rel="stylesheet" href="cultivation.css?v=be12577cdbe6">
+<link rel="stylesheet" href="duel.css?v=0b6b02323768">
+<link rel="stylesheet" href="responsive.css?v=a047575e143d">
+<link rel="stylesheet" href="play-status.css?v=da7ea3e7b460">
+<link rel="stylesheet" href="entry-ui.css?v=6367fab338e7">
+<script defer src="entry-ui.js?v=6b04476e9900"></script>
+<script defer src="game-config.js?v=0e6da545183d"></script>
+<script defer src="session-guard.js?v=b33599a50396"></script>
+<script defer src="mobile.js?v=de3fabe6f884"></script>
+<script defer src="art.js?v=667259533967"></script>
+<script defer src="story.js?v=530054a4a26c"></script>
+<script defer src="rewards.js?v=16728dfb0493"></script>
+<script defer src="engine.js?v=97592a96c308"></script>
+<script defer src="engine-v2.js?v=d92d37816cda"></script>
+<script defer src="fun-loop.js?v=128b83bd1742"></script>
+<script defer src="levels.js?v=dd3c74c90339"></script>
+<script defer src="levels-v2.js?v=64ac652cce61"></script>
+<script defer src="levels-fun.js?v=c1b1c7d8cb9b"></script>
+<script defer src="hints.js?v=34e547503c19"></script>
+<script defer src="journey.js?v=a64b63b28b61"></script>
+<script defer src="garden-economy.js?v=496025f72b22"></script>
+<script defer src="wardrobe.js?v=d9a647e84fb7"></script>
+<script defer src="cultivation.js?v=06eb6e9b5d50"></script>
+<script defer src="duel.js?v=c6e1a59c8bb9"></script>
+<script defer src="duel-view.js?v=a93a35ffb885"></script>
+<script defer src="progress.js?v=b376b32b8a24"></script>
+<script defer src="effects.js?v=65ff90e68a48"></script>
+<script defer src="board.js?v=c502ee974a65"></script>
+<script defer src="ranking-client.js?v=f548e36b05f6"></script>
+<script defer src="account-backup.js?v=baedff8a404e"></script>
+<script defer src="home-v2.js?v=ed21ad437668"></script>
+<script defer src="cultivation-view.js?v=26c087f70e3e"></script>
+<script defer src="cultivation-controller.js?v=0a337e14e5a7"></script>
+<script defer src="play-status.js?v=ac500b24c0fa"></script>
+<script defer src="play-clock.js?v=f2d6453628a0"></script>
+<script defer src="time-limit.js?v=a34396e700b8"></script>
+<script defer src="app.js?v=da067d7adee4"></script>
+</head>
+<body>
+<section id="startup-screen" class="startup-screen" role="dialog" aria-modal="true" aria-labelledby="startup-title" aria-describedby="startup-step" aria-busy="true" tabindex="-1" data-state="loading">
+  <div class="startup-card">
+    <div class="startup-content">
+    <h1 id="startup-title" class="startup-brand"><svg viewBox="0 0 64 76" aria-hidden="true"><path d="M29 20C9 3 12 0 24 5c8 4 9 12 9 15M34 19C32 4 48 0 53 7c-2 9-9 12-19 12" fill="#78a35a"/><path d="M12 25C18 16 46 16 52 25c8 13-7 42-20 47C19 67 4 38 12 25Z" fill="#ed9a54" stroke="#d97b3b" stroke-width="2"/><path d="m15 37 12 3m14 8 8-3m-27 9 10 2" stroke="#d5783e" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="30" r="2.2" fill="#4f493b"/><circle cx="40" cy="30" r="2.2" fill="#4f493b"/><path d="M28 35q4 4 8 0" fill="none" stroke="#81533a" stroke-width="2" stroke-linecap="round"/></svg><span>베지팡</span></h1>
+    <p class="startup-tagline">작은 씨앗에서 시작되는 우리 정원</p>
+    <span id="startup-spinner" class="startup-spinner" aria-hidden="true"></span>
+    <p id="startup-step" class="startup-step" role="status" aria-live="polite">게임 파일을 준비하고 있어요</p>
+    <ol class="startup-stages" aria-label="게임 준비 단계">
+      <li data-startup-stage="assets" data-state="current" aria-current="step"><span aria-hidden="true">1</span>파일 준비</li>
+      <li data-startup-stage="records" data-state="waiting"><span aria-hidden="true">2</span>기록 확인</li>
+      <li data-startup-stage="screen" data-state="waiting"><span aria-hidden="true">3</span>화면 준비</li>
+    </ol>
+    <p id="startup-error" class="startup-error" role="alert" hidden></p>
+    <noscript><p class="startup-error">게임을 시작하려면 브라우저의 JavaScript를 켜 주세요.</p></noscript>
+    </div>
+    <button id="startup-retry" class="startup-retry" type="button" hidden>다시 불러오기</button>
+  </div>
+</section>
+<div id="entry-alert-shade" class="entry-alert-shade" hidden aria-hidden="true"></div>
+<dialog id="entry-alert" class="entry-alert" role="alertdialog" aria-modal="true" aria-labelledby="entry-alert-title" aria-describedby="entry-alert-message" hidden>
+  <span class="entry-alert-mark" aria-hidden="true">!</span>
+  <h2 id="entry-alert-title">확인해 주세요</h2>
+  <p id="entry-alert-message"></p>
+  <button id="entry-alert-confirm" class="entry-alert-confirm" type="button">확인</button>
+</dialog>
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M2 9h20M12 7v14M12 7C2 7 5 0 9 4l3 3Zm0 0c10 0 7-7 3-3l-3 3Z"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M12 21C3 17 2 7 4 3c8 0 14 6 8 18ZM12 16C11 7 16 2 22 2c1 7-3 12-10 14Z" fill="currentColor"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="m11 5-5 4H3v6h3l5 4V5Z"/><path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="m11 5-5 4H3v6h3l5 4V5ZM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><path d="M9 8a3 3 0 1 1 5 2.3c-1.2.8-2 1.1-2 3.2"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6.2 6.8 1-4.9 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8L2.2 9.2l6.8-1L12 2Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 4 4 5-7 5 7 4-4-2 12H5L3 7Z"/><path d="M6 22h12"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 6M3 4v7h7"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6h3c4 0 8 12 12 12h3M18 15l3 3-3 3M3 18h3c1.7 0 3-2.2 4.6-5M13 9c1.7-2 3-3 5-3h3M18 3l3 3-3 3"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6L12 2Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="m4 20 11-11M12 3v3M18 3l-2 3M21 8h-3M19 13l-2-2M7 7l2 2"/><path d="m12 10 2 2"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M8 15a6 6 0 1 1 8 0l-1 3H9l-1-3ZM9 21h6M10 18v-5m4 5v-5m-4 0h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21S2 15 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 7-10 13-10 13Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-flower" viewBox="0 0 24 24"><path d="M12 3c5-7 12 2 6 6 8 1 5 12-2 9-1 8-12 7-11-1-8 1-8-10 0-10-1-6 6-8 7-4Z" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="3" fill="#fff2b4"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5ZM9 3v16M15 5v16"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5c-3-3-7-3-10-1v16c3-2 7-2 10 1 3-3 7-3 10-1V4c-3-2-7-2-10 1ZM12 5v16"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--surface,#fff)"/><circle cx="16" cy="17" r="3" fill="var(--surface,#fff)"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5c0 4-2 6-5 6s-5-2-5-6V3ZM7 5H3v3c0 3 2 4 5 4M17 5h4v3c0 3-2 4-5 4M12 14v5M7 22h10M9 19h6"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="m14 2-10 12h7l-1 8 10-12h-7l1-8Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-frost" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4M3 11l5-1-1-5M21 13l-5 1 1 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-crate" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 8h18M3 16h18M5 19 19 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-seed" viewBox="0 0 24 24"><path d="M12 2Q23 12 18 19c-3 5-9 5-12 0Q1 12 12 2Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 12V5m0 7 5-3M8 17l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></symbol>
+  </defs></svg>
+
+
+<div class="world" aria-hidden="true"><div class="sunbeam"></div></div>
+<canvas id="ambient" aria-hidden="true"></canvas>
+<div class="app-shell">
+  <header class="app-header">
+    <button id="v2-home-back" class="v2-home-back" hidden aria-label="홈으로"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span>홈</span></button>
+    <button class="brand" id="brand-button" aria-label="베지팡 정원 지도">
+      <span id="brand-friend" class="brand-friend"></span>
+      <span class="brand-type"><strong class="brand-wordmark"><span>베지</span><em>팡</em></strong><small>VEGGIE PANG</small></span>
+    </button>
+    <span class="header-note">햇살밭에 어서 와요</span>
+    <nav class="header-actions" aria-label="게임 메뉴">
+      <button class="star-wallet" id="stars-button" aria-label="모은 별과 정원 지도"><svg class="icon"><use href="#i-star"/></svg><strong id="total-stars">0</strong><small>/ 150</small></button>
+      <button class="icon-button ranking-launch" id="header-ranking" aria-label="랭킹 보기"><svg class="icon"><use href="#i-trophy"/></svg></button>
+      <button class="icon-button" id="sound-button" aria-label="전체 소리 끄기" aria-pressed="true" title="소리"><svg class="icon"><use href="#i-sound"/></svg></button>
+      <button class="icon-button attendance-button" id="attendance-button" aria-label="출석 보상" title="출석 보상"><svg class="icon" aria-hidden="true"><use href="#i-gift"/></svg><span>출석</span><i class="attendance-dot" aria-hidden="true" hidden></i></button>
+      <button class="icon-button" id="settings-button" aria-label="설정" title="설정"><svg class="icon"><use href="#i-settings"/></svg></button>
+    </nav>
+  </header>
+  <div class="v2-storage-warning" id="v2-storage-warning" role="alert" hidden><span>기록이 아직 저장되지 않았어요.</span><button type="button" id="v2-storage-retry">다시 저장</button></div>
+  <main id="v2-home" class="v2-home" hidden aria-label="햇살밭 홈"></main>
+  <main class="game-layout" id="v2-playfield">
+    <aside class="friend-side" aria-label="함께하는 친구">
+      <span class="eyebrow"><span class="tiny-flower">✿</span> MEET THE BATMUNGCHI</span>
+      <h2>작은 마음이<br><em>팡, 피어나는 곳.</em></h2>
+      <p class="side-copy">과일과 채소의 빛이 모여<br>햇살밭의 아침을 깨워요.</p>
+      <button class="friend-card" id="friend-card" aria-label="함께하는 친구와 인사하기">
+        <span class="card-tape"></span><span class="friend-orbit"></span>
+        <span class="friend-art" id="portrait-spirit"></span>
+        <span class="friend-name" id="friend-name">포포</span><span class="friend-en" id="friend-en">POPO</span>
+        <span class="friend-tagline" id="friend-tagline">마음을 폭 감싸는 양배추</span>
+        <span class="friend-heart"><svg><use href="#i-heart"/></svg><span id="friend-bond">첫 만남</span></span>
+      </button>
+      <div class="friend-speech" id="friend-speech">우리, 오늘도 같이 놀자!</div>
+      <button class="text-button" id="side-album-button">밭뭉치 친구 만나보기 <svg class="icon"><use href="#i-book"/></svg></button>
+    </aside>
+
+    <section class="game" aria-labelledby="stage-title">
+      <div class="stage-heading">
+        <div class="stage-meta"><button class="chapter-label" id="stage-map-button"><svg class="icon"><use href="#i-flower"/></svg><span id="chapter-number">STAGE 01</span></button><span id="difficulty-badge" class="difficulty-badge">산책</span><button id="rank-mode" class="rank-mode" aria-label="랭킹 상태 보기">연결 중</button></div>
+        <h1 id="stage-title">첫 번째 빛씨앗</h1>
+        <p id="stage-subtitle">포포와 캐로가 햇살밭의 아침을 기다려요.</p>
+      </div>
+
+      <section id="play-status" class="play-status" aria-label="남은 시간과 진행 상태">
+        <div id="play-clock" class="play-clock" data-state="paused" data-urgency="normal">
+          <div class="play-clock-heading"><span id="play-clock-label" class="play-status-label">남은 시간</span><strong id="play-clock-value" aria-live="off">02:00</strong></div>
+          <div id="play-time-track" class="play-time-track" role="progressbar" aria-label="남은 시간" aria-valuemin="0" aria-valuemax="120" aria-valuenow="120"><span id="play-time-fill" class="play-time-fill"><i class="play-time-spark" aria-hidden="true"></i></span></div>
+        </div>
+        <div class="play-progress">
+          <div class="play-progress-heading"><span id="play-progress-label" class="play-status-label">목표 진행</span><strong id="play-progress-value">0%</strong></div>
+          <div id="play-progress-track" class="play-progress-track" role="progressbar" aria-label="목표 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="play-progress-fill"></span></div>
+          <span id="play-progress-detail" class="play-progress-detail">목표를 준비하고 있어요</span>
+        </div>
+      </section>
+
+      <button class="companion-strip" id="companion-button" aria-label="동행 친구 보기">
+        <span class="companion-avatar" id="companion-avatar"></span>
+        <span class="companion-identity"><strong id="companion-name">포포</strong><small id="companion-level">Lv.1 · 첫 만남</small></span>
+        <span class="companion-message" id="companion-message">우리, 오늘도 같이 놀자!</span>
+        <span class="companion-heart" aria-hidden="true"><svg class="icon"><use href="#i-heart"/></svg></span>
+      </button>
+
+      <button class="promise-strip" id="promise-button" aria-label="햇살 약속과 이번 이야기 보기">
+        <span class="promise-emblem" aria-hidden="true"><svg class="icon"><use href="#i-leaf"/></svg></span>
+        <span class="promise-copy"><small id="promise-caption">선택 목표 · 햇살 약속</small><strong id="promise-title">작은 빛을 함께 모아요</strong></span>
+        <span class="promise-count" id="promise-count">0 / 1</span>
+        <span class="promise-chevron" aria-hidden="true">›</span>
+        <span class="promise-track" aria-hidden="true"><span id="promise-fill"></span></span>
+      </button>
+
+      <section id="duel-panel" class="duel-panel" aria-label="컴퓨터 상대와 점수 비교" hidden></section>
+      <div class="mission-bar">
+        <div class="mission-group"><span class="stat-label">이번 퍼즐 목표</span><div class="mission-goals" id="mission-goals"></div></div>
+        <div class="move-counter"><span class="stat-label">남은 횟수</span><strong id="moves">24</strong></div>
+        <button class="pause-button" id="pause-button" aria-label="일시 정지"><svg class="icon"><use href="#i-pause"/></svg></button>
+      </div>
+      <div class="score-rail">
+        <div class="score-display"><span>점수</span><strong id="score">0</strong><small id="score-target"></small></div>
+        <div class="progress-container"><div class="progress-track" role="progressbar" aria-label="별 점수 진행률" aria-valuemin="0" aria-valuemax="4950" aria-valuenow="0" id="score-progress"><div id="progress-fill"></div></div><span class="progress-star star-1"><svg><use href="#i-star"/></svg><small></small></span><span class="progress-star star-2"><svg><use href="#i-star"/></svg><small></small></span><span class="progress-star star-3"><svg><use href="#i-star"/></svg><small></small></span></div>
+        <span class="combo-chip" id="combo-chip"><svg class="icon"><use href="#i-spark"/></svg><span id="combo-record">BEST ×0</span></span>
+      </div>
+      <div class="score-guidance"><span id="next-star">첫 번째 별을 모아봐요</span><button id="score-help" aria-label="별과 남은 이동 보너스 안내"><svg class="icon"><use href="#i-help"/></svg><span>별 안내</span></button></div>
+      <div class="intro-guide" id="intro-guide" role="status" hidden><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span id="intro-guide-text"></span></div>
+
+      <div class="board-wrap" id="board-wrap">
+        <span class="bezel-charm charm-left" aria-hidden="true">✿</span><span class="bezel-charm charm-right" aria-hidden="true">✦</span>
+        <div class="board" id="board" role="grid" aria-label="6 곱하기 6 밭뭉치 퍼즐. 이웃한 두 빛모습을 누르거나 밀어 교환하세요." aria-rowcount="6" aria-colcount="6">
+          <div class="board-cells" id="board-cells" aria-hidden="true"></div>
+          <div class="bud-layer" id="bud-layer" aria-hidden="true"></div>
+          <div class="terrain-layer" aria-hidden="true"></div>
+          <div class="tiles" id="tiles"></div>
+        </div>
+        <canvas id="effects" aria-hidden="true"></canvas>
+        <div class="combo-display" id="combo-display" aria-hidden="true"><span id="combo-label">Lovely!</span><small id="combo-caption">몽글몽글 연쇄</small></div>
+        <div class="board-toast" id="board-toast" role="status"></div>
+        <div class="fever-rim" aria-hidden="true"></div>
+        <div class="special-coach" id="special-coach" hidden role="status">
+          <span class="coach-symbol" id="coach-symbol" aria-hidden="true"></span>
+          <span class="coach-copy"><strong id="coach-title"></strong><span id="coach-description"></span></span>
+          <button id="coach-dismiss" aria-label="특수 팡빛 안내 확인하고 닫기"><svg class="icon"><use href="#i-close"/></svg></button>
+        </div>
+      </div>
+
+      <div class="fever-strip" id="fever-strip">
+        <span class="fever-icon"><svg class="icon"><use href="#i-bolt"/></svg></span>
+        <div class="fever-content"><div class="fever-heading"><strong id="fever-title">반짝 피버</strong><span id="fever-caption">팡빛을 모으면 햇살이 차올라요</span></div><div class="fever-track" role="progressbar" aria-label="피버 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="fever-progress"><span id="fever-fill"></span></div></div>
+        <span class="fever-multiplier" id="fever-multiplier">×2</span>
+      </div>
+      <div class="play-hint" id="play-hint">같은 빛모습 3개를 나란히 모아보세요</div>
+
+      <section class="finish-dock" id="finish-dock" aria-label="완료한 정원의 다음 행동" hidden>
+        <div class="finish-dock-summary"><span id="finish-dock-title">정원이 활짝 피었어요!</span><strong id="finish-dock-stars"></strong></div>
+        <button id="finish-next" class="primary-button">다음 단계로 <span aria-hidden="true">→</span></button>
+        <div class="finish-dock-secondary"><button id="finish-retry"><svg class="icon"><use href="#i-restart"/></svg>다시 도전</button><button id="finish-map"><svg class="icon"><use href="#i-map"/></svg>지도 보기</button><button id="finish-result">결과 보기</button></div>
+      </section>
+
+      <section id="duel-actions" class="duel-actions" aria-label="대결 전용 아이템, 행동마다 1턴 사용" hidden></section>
+      <section class="play-tools" aria-label="퍼즐 아이템">
+      <div class="boosters" aria-label="도움 아이템">
+        <button class="booster" id="hint-button" aria-label="힌트 보기"><span class="booster-gem hint-gem"><svg class="icon"><use href="#i-bulb"/></svg><span class="booster-count">∞</span></span><span>반짝 힌트</span></button>
+        <button class="booster" id="shuffle-button" aria-label="보드 섞기, 2회 남음"><span class="booster-gem shuffle-gem"><svg class="icon"><use href="#i-shuffle"/></svg><span class="booster-count" id="shuffle-count">2</span></span><span>산들바람</span></button>
+        <button class="booster" id="blast-button" aria-label="마법 터뜨리기, 2회 남음" aria-pressed="false"><span class="booster-gem blast-gem"><svg class="icon"><use href="#i-wand"/></svg><span class="booster-count" id="blast-count">2</span></span><span>꽃비 마법</span></button>
+      </div>
+      <div id="cult-item-bar" class="cult-item-bar" aria-label="정원에서 키운 아이템" hidden></div>
+      </section>
+      <nav class="game-footer" aria-label="정원 메뉴"><button id="map-button"><svg class="icon"><use href="#i-map"/></svg>햇살밭 지도</button><button id="album-button"><svg class="icon"><use href="#i-heart"/></svg>친구 도감</button><button id="ranking-button" class="ranking-nav"><svg class="icon"><use href="#i-trophy"/></svg>랭킹</button><button id="story-button"><svg class="icon"><use href="#i-book"/></svg>이야기</button><button id="help-button"><svg class="icon"><use href="#i-help"/></svg>놀이 방법</button><button id="more-button" class="more-nav" aria-label="더보기 메뉴"><svg class="icon"><use href="#i-settings"/></svg>더보기</button></nav>
+    </section>
+
+    <aside class="journey-side" aria-label="정원 여행">
+      <span class="journey-stamp"><svg><use href="#i-flower"/></svg></span>
+      <span class="eyebrow">OUR LITTLE ADVENTURE</span>
+      <h2>흩어진 빛씨앗,<br>함께 찾아볼까요?</h2>
+      <div class="mini-path" id="mini-path"></div>
+      <div class="journey-progress"><span>빛씨앗 여행</span><strong id="journey-count">1 / 50</strong></div>
+      <div class="journey-track"><span id="journey-fill"></span></div>
+      <p class="journey-tip" id="journey-tip">4명을 모으면 한 줄 반짝!<br>5명을 모으면 무지개 마법.</p>
+      <button class="world-sidebar-button" id="side-world-button"><svg class="icon"><use href="#i-leaf"/></svg><span>우리의 햇살밭<strong id="world-sidebar-count">함께 가꾸는 15개의 장소</strong></span><b aria-hidden="true">›</b></button>
+      <div class="little-trio" id="little-trio"></div>
+      <span class="side-footnote">SMALL SPROUTS, BRAVE HEARTS.</span>
+    </aside>
+  </main>
+  <nav id="v2-nav" class="v2-nav" aria-label="주 메뉴" hidden><button data-v2-nav="home" aria-current="page"><svg class="icon"><use href="#i-map"/></svg>홈</button><button data-v2-nav="garden"><svg class="icon"><use href="#i-flower"/></svg>정원</button><button data-v2-nav="album"><svg class="icon"><use href="#i-heart"/></svg>친구</button></nav>
+  <footer class="page-footer"><span>VEGGIE PANG · BATMUNGCHI</span><span>✿</span><span>햇살은 함께 나눌수록 커져요</span></footer>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+    <button class="modal-close icon-button" id="modal-close" aria-label="닫기"><svg class="icon"><use href="#i-close"/></svg></button>
+    <div class="modal-art" id="modal-art"></div><span class="eyebrow" id="modal-eyebrow"></span><h2 id="modal-title"></h2><div id="modal-content"></div><div class="modal-actions" id="modal-actions"></div>
+  </section>
+</div>
+<div class="session-notice" id="session-notice" hidden>
+  <section class="session-card" role="alertdialog" aria-modal="true" aria-labelledby="session-title" aria-describedby="session-description">
+    <span class="session-symbol" aria-hidden="true"><svg class="icon"><use href="#i-heart"/></svg></span>
+    <h2 id="session-title">정원 기록을 확인하고 있어요</h2>
+    <p id="session-description">친구들과 함께한 기록을 안전하게 불러올게요.</p>
+    <button class="primary-button" id="session-reload">최신 기록 다시 불러오기</button>
+  </section>
+</div>
+<div class="sr-only" id="announcer" role="status" aria-live="polite" aria-atomic="true"></div>
+<noscript><div class="noscript-message">베지팡을 플레이하려면 브라우저의 JavaScript를 켜주세요.</div></noscript>
+</body>
+</html>
