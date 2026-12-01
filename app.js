@@ -11,7 +11,7 @@
     sessionInterrupted=true;interruptSession();
     window.LumiEntry?.handoff();
     const notice=$('session-notice');
-    $('session-title').textContent=reason==='recovery'?'기록 복구를 마치지 못했어요':reason==='blocked'?'다른 창에서 함께 놀고 있어요':'새로운 정원 기록을 불러올게요';
+    $('session-title').textContent=reason==='recovery'?'기록 복구를 마치지 못했어요':reason==='blocked'?'다른 창에서 플레이 중이에요':'새로운 게임 기록을 불러올게요';
     $('session-description').textContent=reason==='recovery'
       ?'저장 기록의 복구를 마칠 때까지 게임을 멈췄어요. 저장 공간과 기기 저장 권한을 확인한 뒤 다시 불러와 주세요.'
       :reason==='blocked'
@@ -74,7 +74,7 @@
   let uid = 0;
   const art = (type, mood = 'idle') => LumiArt.sprite(type, 'ui-' + (++uid), mood);
   const portrait = (type,mood='happy') => LumiHome.portrait(profile,type,mood);
-  let screen='play', gardenChapter=1, mode='campaign', dailyDay=null;
+  let screen='play', mode='campaign', dailyDay=null;
   let game, level = 1, busy = false, turnInFlight=false, blastMode = false, shuffles = 2, blasts = 2, maxCombo = 0;
   let storedSession = initial.session, modalType = null, pendingModal = null, returnFocus = null;
   let epoch = 0, hintTimer, toastTimer, buddyTimer, comboAnimation, comboTimer, scoreAnimation;
@@ -82,7 +82,7 @@
   let companionSignature='', companionAnimation=null, reactionUntil=0, reactionPriority=0, coachTimer=null, coachCheckTimer=null, coachKind=null, coachVisibleSince=null, newSpecial=null;
   let weeklyState=null, claimBusy=false, recoveryBusy=false, backupBusy=false, weeklyRecipient=profile.selectedBuddy, lastLowWarning=-1, friendshipAnimation=null;
   let journeyRun=null, journeySignature='';
-  let cultivationController=null,selectedItem=null,cultivationRunId=null,duel=null,duelOpponentFrame=null,duelNotice='';
+  let cultivationController=null,onlineController=null,selectedItem=null,cultivationRunId=null,duel=null,duelOpponentFrame=null,duelNotice='';
   const activeSnapshot=()=>mode==='duel'&&duel?{...game.snapshot(),duelHazards:duel.snapshot().playerHazards}:game.snapshot();
   const gameEnded=()=>mode==='duel'?Boolean(duel?.finished):Boolean(game&&(game.won||game.over||resultDetails.timeExpired));
   const playClock=LumiPlayClock.create();
@@ -201,7 +201,7 @@
     onEscape:() => { blastMode=false; selectedItem=null; clearHints(); view.select(null); controls(); setHint(); }
   });
   interruptSession=()=>{
-    playClock.setRunning(false);clearTimeout(playClockTimer);
+    playClock.setRunning(false);clearTimeout(playClockTimer);onlineController?.close();
     epoch++;busy=true;turnInFlight=false;modalType=null;clearHints();dismissSpecialCoach();
     clearTimeout(buddyTimer);clearTimeout(comboTimer);cancelAnimationFrame(scoreAnimation);
     comboAnimation?.cancel();companionAnimation?.cancel();view.setDisabled(true);
@@ -289,7 +289,7 @@
     $('board').setAttribute('aria-busy',String(busy));
     $('score-help').querySelector('span').textContent=mode==='duel'?'대결 규칙':'별 안내';
     $('score-help').setAttribute('aria-label',mode==='duel'?'컴퓨터 대결 규칙 보기':'별과 남은 이동 보너스 안내');
-    $('finish-dock').setAttribute('aria-label',mode==='duel'?'완료한 대결의 다음 행동':'완료한 정원의 다음 행동');
+    $('finish-dock').setAttribute('aria-label',mode==='duel'?'완료한 대결의 다음 행동':'완료한 단계의 다음 행동');
     $('finish-map').innerHTML=mode!=='campaign'?icon('flower')+'홈으로':icon('map')+'지도 보기';
     const finished=Boolean(ended && !busy);
     $('finish-dock').hidden=!finished;
@@ -300,7 +300,7 @@
         $('finish-dock-stars').textContent=fmt(result.playerScore)+' : '+fmt(result.opponentScore);$('finish-next').textContent='대결 결과 보기 →';return;
       }
       if(mode==='daily'){$('finish-dock-title').textContent='오늘의 도전 완료!';$('finish-dock-stars').innerHTML=starMarkup(LumiFun.medal(game.score));$('finish-next').textContent='도전 기록 보기 →';return;}
-      $('finish-dock-title').textContent=game.won?'정원이 활짝 피었어요!':resultDetails.timeExpired?'시간이 끝났어요':'조금만 더, 함께 해봐요';
+      $('finish-dock-title').textContent=game.won?'단계 클리어!':resultDetails.timeExpired?'시간이 끝났어요':'조금만 더, 함께 해봐요';
       $('finish-dock-stars').innerHTML=game.won?starMarkup(game.stars):icon('heart');
       $('finish-next').innerHTML=(game.won?(level<TOTAL?'다음 단계로':'햇살밭 지도 보기'):'다시 도전')+' <span aria-hidden="true">→</span>';
     }
@@ -387,12 +387,12 @@
     }
     $('score-progress').setAttribute('aria-valuetext',fmt(snapshot.score)+'점, '+(failed?'미션 미완성, 획득한 별 0개':next?'별 '+next.stars+'개까지 '+fmt(next.remaining)+'점':snapshot.won?'별 3개 획득':'별 3개 점수선 도달, 미션 완료 필요'));
     const active=snapshot.feverTurns>0&&!snapshot.won&&!snapshot.over;
-    $('fever-title').textContent=active?'피버 · '+snapshot.feverTurns+'턴':'피버';
-    $('fever-caption').textContent=active?snapshot.feverTurns+'턴 남음 · 매치 점수 두 배':'충전 '+Math.round(snapshot.feverCharge)+'% · 완충하면 3턴';
+    $('fever-title').textContent=active?'점수 ×2':'점수 2배 충전';
+    $('fever-caption').textContent=active?'교환 '+snapshot.feverTurns+'회 남음':'채소를 터뜨리면 충전 · 다음 교환 3회';
     $('fever-multiplier').textContent=active?'×2':Math.round(snapshot.feverCharge)+'%';
     $('fever-fill').style.width=(active?100:snapshot.feverCharge)+'%';
     $('fever-progress').setAttribute('aria-valuenow',active?100:snapshot.feverCharge);
-    $('fever-progress').setAttribute('aria-label',active?'피버 '+snapshot.feverTurns+'턴 남음':'피버 게이지');
+    $('fever-progress').setAttribute('aria-label',active?'매치 점수 2배, 교환 '+snapshot.feverTurns+'회 남음':'점수 2배 충전, 채소를 터뜨리면 충전돼요');
     document.body.classList.toggle('is-fever',active);
     if(active!==lastFever){lastFever=active;fx.fever(active);audio.setFever(active);}
     $('combo-record').textContent='BEST ×'+maxCombo;
@@ -410,7 +410,7 @@
     $('companion-button').style.setProperty('--buddy-light',c.lightColor);
     $('companion-avatar').innerHTML=portrait(type,'happy');
     $('companion-name').textContent=c.name;
-    $('companion-level').textContent=game?.scoringVersion===2?'새 혜택은 다음 정원부터':changed?'다음 판부터 함께':'Lv.'+(active?.tier||bond.level)+' · '+LumiRewards.BONDS[(active?.tier||bond.level)-1].label;
+    $('companion-level').textContent=game?.scoringVersion===2?'새 혜택은 다음 판부터':changed?'다음 판부터 함께':'Lv.'+(active?.tier||bond.level)+' · '+LumiRewards.BONDS[(active?.tier||bond.level)-1].label;
     $('companion-button').setAttribute('aria-label',c.name+' 동행 친구, '+$('companion-level').textContent+(changed?', 이번 판 응원과 클리어 XP는 '+LumiArt.names[active.type]+'에게':'')+', 친밀도와 혜택 보기');
     if(performance.now()>reactionUntil)$('companion-message').textContent=companionIdleMessage();
   }
@@ -440,12 +440,11 @@
     $('journey-count').textContent=completed+' / '+TOTAL;
     $('journey-fill').style.width=(completed/TOTAL*100)+'%';
     $('journey-tip').textContent=LumiStory.chapterForLevel(level).goal;
-    const places=LumiJourney.restorationSummary(profile).reduce((n,c)=>n+c.restored,0);
-    $('world-sidebar-count').textContent=places+' / 15 장소에 돌아온 햇살';
+    // Stage progress remains local; removed decoration controls have no entry point.
     const start=Math.min(TOTAL-5,Math.floor((level-1)/5)*5+1);
     $('mini-path').innerHTML=Array.from({length:6},(_,n)=>{
       const id=start+n,done=profile.stars[id-1]>0,locked=id>profile.unlocked;
-      return '<button class="mini-node '+(id===level?'current':done?'complete':'')+'" data-level="'+id+'" '+(locked?'disabled':'')+' aria-label="'+id+'번 정원 '+(locked?'잠김':LumiLevels[id-1].title)+'">'+(locked?icon('lock'):done?icon('check'):id)+'</button>';
+      return '<button class="mini-node '+(id===level?'current':done?'complete':'')+'" data-level="'+id+'" '+(locked?'disabled':'')+' aria-label="'+id+'단계 '+(locked?'잠김':LumiLevels[id-1].title)+'">'+(locked?icon('lock'):done?icon('check'):id)+'</button>';
     }).join('');
     $('mini-path').querySelectorAll('button').forEach(n=>n.addEventListener('click',()=>showModal('level',{id:Number(n.dataset.level)})));
     $('little-trio').innerHTML=[1,4,5].map(t=>art(t,'happy')).join('');
@@ -577,7 +576,6 @@
       if(done.finished)resultDetails={daily:done.result,persisted:saved};
       if(!deferUi)refreshTurnUI();return;
     }
-    const seedsBefore=LumiGarden.earnedParts(profile);
     const memoriesBefore=Array.from({length:6},(_,type)=>LumiProgress.memoryLevel(profile,type));
     const placesBefore=game.won?LumiJourney.restorationSummary(profile).flatMap(c=>c.projects.filter(p=>p.state==='restored').map(p=>p.id)):[];
     if(rankRun && action && valid && !ranking.commitAction(action,game.exportState())) {
@@ -604,9 +602,6 @@
       if(farmReward.ok){profile.cultivation=farmReward.state;resultDetails.cultivation=farmReward.reward;}
       else if(farmReward.reason!=='ALREADY_SETTLED'){if(farmReward.queued)profile.cultivation=farmReward.state;resultDetails.cultivationError=farmReward.reason;}
       resultDetails.journey=LumiJourney.finish(profile,level,journeyRun,true);
-      const seedsAfter=LumiGarden.earnedParts(profile);
-      resultDetails.seedParts=Object.fromEntries(Object.entries(seedsAfter).map(([kind,n])=>[kind,Math.max(0,n-seedsBefore[kind])]));
-      resultDetails.seedAward=Object.values(resultDetails.seedParts).reduce((a,b)=>a+b,0);
       LumiProgress.rememberMemories(profile);
       resultDetails.newKeepsakes=LumiWardrobe.catalog.filter(i=>memoriesBefore[i.type]<i.tier&&LumiProgress.memoryLevel(profile,i.type)>=i.tier).map(i=>i.id);
       resultDetails.restored=LumiJourney.restorationSummary(profile).flatMap(c=>c.projects.filter(p=>p.state==='restored'&&!placesBefore.includes(p.id)).map(p=>({...p,chapter:c.chapter})));
@@ -690,7 +685,7 @@
     $('announcer').textContent=fmt(snapshot.score)+'점, '+snapshot.moves+'회 남음. '+(turnCombo>1?turnCombo+'연쇄. ':'')+snapshot.objectives.map(g=>LumiArt.names[g.type]+' '+Math.max(0,g.target-g.current)+'개 남음').join(', ')+Object.entries(snapshot.terrainRemaining||{}).filter(([k])=>snapshot.terrainGoal[k]).map(([k,n])=>', '+terrainName(k)+' '+n+'개 남음').join('');
     if(gameEnded()){
       pendingModal=null;
-      setHint(mode==='duel'?'15턴의 대결을 마쳤어요!':mode==='daily'?'15번의 도전을 마쳤어요!':snapshot.won?'우리의 작은 정원이 활짝 피었어요!':'괜찮아요. 새로운 만남이 기다리고 있어요');
+      setHint(mode==='duel'?'15턴의 대결을 마쳤어요!':mode==='daily'?'15번의 도전을 마쳤어요!':snapshot.won?'단계를 클리어했어요!':'괜찮아요. 새로운 만남이 기다리고 있어요');
       await wait(motion.matches?100:320);
       if(turnEpoch!==epoch)return;
       busy=false;turnInFlight=false;controls();
@@ -761,17 +756,25 @@
       itemLevels:Object.fromEntries(LumiCultivation.ITEMS.map(item=>[item.id,LumiRewards.bond(companionXp(item.type,false)).level])),
       items:Object.fromEntries(LumiCultivation.ITEMS.map(item=>[item.id,profile.cultivation.items[item.id]||0]))};
   }
+  function initialCampaignState(state,stage){
+    const pristine=new LumiEngineV2.Game({...LumiLevelsFun[stage-1],buddy:state.buddy,rows:6,cols:6,types:6,requireScore:false,seed:state.seed});
+    if(stage===1&&state.seed===LumiFun.INTRO_SEED)LumiFun.decorateIntro(pristine);
+    return JSON.stringify(pristine.exportState())===JSON.stringify(state);
+  }
+  function hasCampaignProgress(){
+    if(!storedSession)return false;
+    const saved=storedSession,time=profile.playTimes?.campaign;
+    if(saved.shuffles!==2||saved.blasts!==2)return true;
+    if(time?.key===saved.cultivationRunId&&time.elapsedMs>0)return true;
+    if(playClockContext?.mode==='campaign'&&playClockContext.key===saved.cultivationRunId&&playClock.snapshot().elapsedMs>0)return true;
+    try{return !initialCampaignState(saved.game,saved.level);}catch(_){return true;}
+  }
   function untouchedCampaign(){
     if(!isV2Game()||mode!=='campaign'||gameEnded()||shuffles!==2||blasts!==2)return false;
     const savedTime=profile.playTimes?.campaign;
     if(savedTime?.key===cultivationRunId&&savedTime.elapsedMs>0)return false;
     if(playClockContext?.mode==='campaign'&&playClockContext.key===cultivationRunId&&playClock.snapshot().elapsedMs>0)return false;
-    try{
-      const state=game.exportState();
-      const pristine=new LumiEngineV2.Game({...LumiLevelsFun[level-1],buddy:state.buddy,rows:6,cols:6,types:6,requireScore:false,seed:state.seed});
-      if(level===1&&state.seed===LumiFun.INTRO_SEED)LumiFun.decorateIntro(pristine);
-      return JSON.stringify(pristine.exportState())===JSON.stringify(state);
-    }catch(_){return false;}
+    try{return initialCampaignState(game.exportState(),level);}catch(_){return false;}
   }
   async function prepareCampaignRanking({fresh=false}={}){
     if(rankRun||mode!=='campaign'||!isV2Game()||gameEnded())return false;
@@ -898,19 +901,21 @@
     });
   }
   function renderHome(){
+    if(screen==='online')return;
     if(screen==='garden'&&cultivationController){cultivationController.renderGarden($('v2-home'));return;}
     const active=Boolean(storedSession),next=active?storedSession.level:Math.min(TOTAL,profile.unlocked);
-    LumiHome.render($('v2-home'),{profile,level:next,definition:activeDefinition(next),active,busy,ranked:active&&Boolean(ranking.restoreRun(storedSession.game)),identity:ranking.getIdentity(),view:screen==='decorations'?'garden':screen,chapter:screen==='decorations'?gardenChapter:Math.ceil(next/10),act:homeAct});
+    LumiHome.render($('v2-home'),{profile,level:next,definition:activeDefinition(next),active,resuming:active&&hasCampaignProgress(),busy,ranked:active&&Boolean(ranking.restoreRun(storedSession.game)),identity:ranking.getIdentity(),view:screen,chapter:Math.ceil(next/10),act:homeAct});
     if(screen==='home')cultivationController?.decorateHome($('v2-home'));
-    else if(screen==='decorations')$('v2-home').insertAdjacentHTML('afterbegin','<button class="cult-back-garden" data-cult-action="garden">‹ 친구들이 자라는 밭으로</button>');
   }
-  function setScreen(next,focus=true){
+  function setScreen(next,focus=true,fromOnline=false){
     if(sessionInterrupted||busy||backupBusy||recoveryBusy)return;
+    if(screen==='online'&&next!=='online'&&!fromOnline&&onlineController?.isOpen){onlineController.requestLeave();return;}
+    if(screen==='online'&&next!=='online')onlineController?.close();
     const leavingPlay=screen==='play'&&next!=='play';
     if(leavingPlay){selectedItem=null;blastMode=false;view.select(null);setHint();}
     screen=next;document.body.dataset.v2Screen=screen;
-    const playing=screen==='play';$('v2-home').hidden=playing;$('v2-nav').hidden=playing;$('v2-playfield').hidden=!playing;$('v2-home-back').hidden=!playing;
-    $('v2-nav').querySelectorAll('[data-v2-nav]').forEach(b=>{if(b.dataset.v2Nav===screen||b.dataset.v2Nav==='garden'&&screen==='decorations')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    const playing=screen==='play',online=screen==='online';$('v2-home').hidden=playing||online;$('online-screen').hidden=!online;$('v2-nav').hidden=playing||online;$('v2-playfield').hidden=!playing;$('v2-home-back').hidden=!(playing||online);
+    $('v2-nav').querySelectorAll('[data-v2-nav]').forEach(b=>{if(b.dataset.v2Nav===screen)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
     clearHints();controls();
     if(leavingPlay)persist();
     if(playing){view.measure();if(game){const snap=activeSnapshot();view.render(snap);hud(snap,true);}LumiMobile.fit?.();if(focus&&!modalType)view.focusAt({r:0,c:0});}
@@ -919,35 +924,14 @@
     $('v2-home').scrollTop=0;
   }
   function homeMessage(message){const n=$('v2-home').querySelector('.v2-home-status');if(n)n.textContent=message;}
-  function applyGarden(op,id){
-    if(sessionInterrupted||busy||!sessionGuard.canWrite())return;
-    const item=LumiGarden.catalog.find(i=>i.id===id);if(!item)return;
-    const result=op==='purchase'?LumiGarden.purchase(profile,id):op==='equip'?LumiGarden.equip(profile,id):LumiGarden.unequip(profile,item.slot);
-    if(!result.ok){homeMessage(result.code==='INSUFFICIENT'?'꾸미기 포인트가 더 필요해요.':'아직 꾸밀 수 없는 소품이에요.');return;}
-    const previous=profile.garden;profile.garden=result.garden;
-    if(!persist()){profile.garden=previous;const msg='저장하지 못했어요. 소품과 꾸미기 포인트는 그대로예요.';if(modalType==='garden-item')$('garden-purchase-status').textContent=msg;else homeMessage(msg);return;}
-    if(modalType)closeModal();renderHome();homeMessage(op==='unequip'?'소품을 보관했어요.':item.name+'을(를) 배치했어요!');audio.play('collect');
-    revealGardenPlacement(item,op);
-  }
-  function revealGardenPlacement(item,operation='equip'){
-    const hero=$('v2-home').querySelector('.v2-landscape');if(!hero)return;
-    const index=LumiJourney.PROJECTS.filter(p=>p.chapter===item.chapter).findIndex(p=>p.id===item.slot);
-    const placed=hero.querySelector('.v2-placed > [data-slot="'+index+'"]');
-    hero.classList.add('is-revealing');placed?.classList.add('is-new-placement');
-    const note=document.createElement('p');note.className='garden-reveal-note';note.setAttribute('role','status');
-    note.textContent=operation==='unequip'?item.name+'을 보관했어요. 언제든 무료로 다시 배치할 수 있어요.':item.name+'을 배치했어요. 정원에서 달라진 모습을 확인해 보세요.';hero.after(note);
-    requestAnimationFrame(()=>{
-      if(screen!=='decorations'||!hero.isConnected)return;
-      hero.scrollIntoView({block:'center',inline:'nearest',behavior:motion.matches?'auto':'smooth'});
-      hero.tabIndex=-1;hero.focus({preventScroll:true});
-    });
-    setTimeout(()=>{if(hero.isConnected)hero.classList.remove('is-revealing');if(placed?.isConnected)placed.classList.remove('is-new-placement');},1800);
-  }
   function homeAct(action,value){
     if(sessionInterrupted||busy||modalType)return;
     unlockAudio();
-    if(action==='play')resumeCampaign();
-    else if(action==='competition')showModal('competition');
+    if(action==='play'||action==='main')resumeCampaign();
+    else if(action==='online-friend')openOnline('friend');
+    else if(action==='online-random')openOnline('random');
+    else if(action==='online-ranking')openOnline('ranking');
+    else if(action==='competition'||action==='duel')showModal('competition');
     else if(action==='attendance')showModal('cult-attendance');
     else if(action==='select-buddy'){
       const type=Number(value);if(!Number.isInteger(type)||type<0||type>=6||!sessionGuard.canWrite())return;
@@ -957,20 +941,16 @@
       homeMessage(LumiArt.names[type]+' 선택'+(storedSession?' · 진행 중인 판 이후부터 함께해요':''));
       $('v2-home').querySelector('[data-action="select-buddy"][data-buddy="'+type+'"]')?.focus({preventScroll:true});
     }
-    else if(action==='home'||action==='garden'){if(action==='garden'&&Number.isInteger(value)){gardenChapter=Math.max(1,Math.min(5,value));setScreen('decorations');}else setScreen(action);}
-    else if(action==='chapter'){gardenChapter=Math.max(1,Math.min(5,value));renderHome();$('v2-home').querySelector('[data-chapter="'+gardenChapter+'"]')?.focus({preventScroll:true});}
-    else if(action==='purchase')showModal('garden-item',{id:value});
-    else if(action==='equip'||action==='unequip')applyGarden(action,value);
+    else if(action==='home'||action==='garden'||action==='cultivation')setScreen(action==='cultivation'?'garden':action);
     else if(action==='friend')showModal('character',{type:profile.selectedBuddy});
-    else if(action==='restoration'&&Number.isInteger(value)&&value>=1&&value<=profile.unlocked)showModal('level',{id:value});
     else if(['map','album','ranking'].includes(action))showModal(action);
   }
-  function gardenItemModal(id){
-    const item=LumiGarden.catalog.find(i=>i.id===id);if(!item){closeModal();return;}
-    const summary=LumiGarden.summary(profile);
-    modalHeader('SUNPATCH DECORATION',item.name,'happy',null);
-    $('modal-content').innerHTML='<div class="v2-item-preview">'+LumiHome.decoration(item)+'</div><p>꾸미기 포인트 '+item.price+'개로 소품을 얻어요.<br>한 번 얻으면 언제든 무료로 배치하거나 보관할 수 있어요.</p><p>현재 '+summary.balance+'개 · 구매 후 '+Math.max(0,summary.balance-item.price)+'개</p><p id="garden-purchase-status" role="status"></p>';
-    modalButton(item.price+' 포인트로 얻고 배치하기',()=>applyGarden('purchase',id),true);modalButton('조금 더 둘러보기',closeModal);
+  function openOnline(entry='friend'){
+    if(sessionInterrupted||busy||backupBusy||recoveryBusy)return;
+    if(!ranking.getIdentity()){showModal('cult-profile');return;}
+    if(modalType)closeModal();
+    setScreen('online');
+    onlineController.open(entry);
   }
   function competitionModal(){
     modalHeader('','컴퓨터와 대결','excited',null);
@@ -1065,15 +1045,15 @@
   }
   function duelRulesModal(){
     modalHeader('COMPUTER MATCH','15턴, 한 수씩','wink',null);$('modal').classList.add('duel-lobby');
-    $('modal-content').innerHTML='<p>컴퓨터 친구와 같은 보드에서 시작해요. 양쪽 모두 Lv.1이며, 한 행동 뒤 컴퓨터가 한 번 움직여요. 새 대결은 같은 친구와 같은 아이템으로 겨뤄요.</p><div class="duel-rule-list"><p><strong>교환·아이템·방해 = 각각 1턴</strong><br>15턴 또는 2분의 플레이 시간이 끝났을 때 점수가 높으면 이겨요. 컴퓨터 행동·연출·일시정지 중에는 시간이 멈춰요.</p><p><strong>덩굴 · 함정 가위</strong><br>덩굴은 두 칸의 교환을 막아요. 가위나 친구 아이템으로 직접 풀어야 해요. 일반 매치로는 풀리지 않아요.</p><p><strong>서리 · 포근 방패</strong><br>서리는 두 턴 뒤 녹아요. 공격 예고를 본 다음 턴에 방패를 쓰면 다음 방해 한 번을 막아요.</p><p><strong>친구 아이템</strong><br>선택한 친구의 아이템 2개와 방해·방어 도구를 무료로 받아요. 정원에서 모은 재고는 그대로예요.</p></div><p class="cult-note">대결에서는 매 판 무료 아이템을 받아요. 정원 아이템은 메인게임에서 사용할 수 있어요.</p>';
+    $('modal-content').innerHTML='<p>컴퓨터 친구와 같은 보드에서 시작해요. 양쪽 모두 Lv.1이며, 한 행동 뒤 컴퓨터가 한 번 움직여요. 새 대결은 같은 친구와 같은 아이템으로 겨뤄요.</p><div class="duel-rule-list"><p><strong>교환·아이템·방해 = 각각 1턴</strong><br>15턴 또는 2분의 플레이 시간이 끝났을 때 점수가 높으면 이겨요. 컴퓨터 행동·연출·일시정지 중에는 시간이 멈춰요.</p><p><strong>덩굴 · 함정 가위</strong><br>덩굴은 두 칸의 교환을 막아요. 가위나 친구 아이템으로 직접 풀어야 해요. 일반 매치로는 풀리지 않아요.</p><p><strong>서리 · 포근 방패</strong><br>서리는 두 턴 뒤 녹아요. 공격 예고를 본 다음 턴에 방패를 쓰면 다음 방해 한 번을 막아요.</p><p><strong>친구 아이템</strong><br>선택한 친구의 아이템 2개와 방해·방어 도구를 무료로 받아요. 재배로 모은 재고는 그대로예요.</p></div><p class="cult-note">대결에서는 매 판 무료 아이템을 받아요. 재배 아이템은 메인게임에서 사용할 수 있어요.</p>';
     modalButton(mode==='duel'?'대결로 돌아가기':'돌아가기',closeModal,true);
   }
   function duelResultModal(){
     if(!duel?.finished){competitionModal();return;}
     const s=duel.snapshot(),r=s.result,won=r.outcome==='win';
     modalHeader('COMPUTER MATCH · FINISHED',won?'내 작전이 통했어요!':r.outcome==='draw'?'나란히, 같은 점수!':'다음 판엔 다른 작전으로',won?'excited':'wink',s.player.type);$('modal').classList.add('duel-result','result-modal');
-    $('modal-content').innerHTML='<div class="duel-result-scores"><div>'+portrait(s.player.type,won?'excited':'happy')+'<small>나 · '+esc(LumiArt.names[s.player.type])+'</small><strong>'+fmt(r.playerScore)+'</strong></div><span>VS</span><div>'+portrait(s.opponent.type,won?'wink':'excited')+'<small>컴퓨터 · '+esc(LumiArt.names[s.opponent.type])+'</small><strong>'+fmt(r.opponentScore)+'</strong></div></div><p class="duel-result-gap">'+(s.endedReason==='time'?'시간 종료 · ':'')+(r.outcome==='draw'?'같은 점수로 대결을 마쳤어요.':fmt(Math.abs(r.playerScore-r.opponentScore))+'점 차이로 '+(won?'이겼어요!':'대결을 마쳤어요.'))+'</p><p class="cult-note">다음 대결에서는 무료 아이템이 다시 채워져요.<br>정원 재고와 모험 기록은 그대로 간직했어요.</p><p id="duel-save-status" role="status">'+(resultDetails.persisted===false?'대결 기록을 아직 저장하지 못했어요.':'대결 기록을 이 기기에 저장했어요.')+'</p>';
-    modalButton('새 작전으로 한 판 더',()=>startDuel(false),true);modalButton('정원 홈으로',goHome);modalButton('대결 방법 보기',()=>showModal('duel-rules'));
+    $('modal-content').innerHTML='<div class="duel-result-scores"><div>'+portrait(s.player.type,won?'excited':'happy')+'<small>나 · '+esc(LumiArt.names[s.player.type])+'</small><strong>'+fmt(r.playerScore)+'</strong></div><span>VS</span><div>'+portrait(s.opponent.type,won?'wink':'excited')+'<small>컴퓨터 · '+esc(LumiArt.names[s.opponent.type])+'</small><strong>'+fmt(r.opponentScore)+'</strong></div></div><p class="duel-result-gap">'+(s.endedReason==='time'?'시간 종료 · ':'')+(r.outcome==='draw'?'같은 점수로 대결을 마쳤어요.':fmt(Math.abs(r.playerScore-r.opponentScore))+'점 차이로 '+(won?'이겼어요!':'대결을 마쳤어요.'))+'</p><p class="cult-note">다음 대결에서는 무료 아이템이 다시 채워져요.<br>재배 재고와 메인게임 기록은 그대로 간직했어요.</p><p id="duel-save-status" role="status">'+(resultDetails.persisted===false?'대결 기록을 아직 저장하지 못했어요.':'대결 기록을 이 기기에 저장했어요.')+'</p>';
+    modalButton('새 작전으로 한 판 더',()=>startDuel(false),true);modalButton('홈으로 돌아가기',goHome);modalButton('대결 방법 보기',()=>showModal('duel-rules'));
     if(resultDetails.persisted===false)modalButton('대결 기록 다시 저장',()=>{resultDetails.persisted=rememberSession();$('duel-save-status').textContent=resultDetails.persisted?'대결 기록을 저장했어요.':'아직 저장하지 못했어요.';});
   }
   function openGarden(id) { if(storageNotice)return;detachPlayClock();closeModal();setScreen('play',false);startGarden(id).then(()=>{if(!modalType&&screen==='play')view.focusAt({r:0,c:0});}); }
@@ -1102,7 +1082,6 @@
     if(!persist()){profile.daily=previous;persist();const node=$('daily-notice');if(node)node.textContent='도전 시작을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}
     detachPlayClock();closeModal();setScreen('play',false);startGarden(storedSession?.level||profile.unlocked,null,{daily:next}).then(()=>{if(!modalType&&screen==='play')view.focusAt({r:0,c:0});});
   }
-  function firstDecoration(){closeModal();gardenChapter=1;setScreen('decorations');requestAnimationFrame(()=>$('v2-home').querySelector('[data-item="'+LumiGarden.catalog[0].id+'"]')?.scrollIntoView({block:'center',behavior:'auto'}));}
   function dailyMedals(count){return '<div class="daily-medals" aria-label="메달 '+count+'개">'+['동','은','금'].map((label,i)=>'<span class="'+(i<count?'earned':'')+'">'+icon('star')+'<small>'+label+'</small></span>').join('')+'</div>';}
   function dailyInfoModal(){
     const info=LumiFun.overview(profile.daily),day=info.active?.day||info.day,record=LumiFun.overview(profile.daily,day),theme=LumiFun.definition(day);
@@ -1129,7 +1108,7 @@
       (otherDay?'<p class="daily-date-note" id="daily-today-attempts" data-day="'+info.day+'">오늘의 새 퍼즐 · '+info.remaining+'회 도전할 수 있어요.</p>':'')+
       (r?.first?'<p class="daily-award">'+icon('check')+label+'의 완주 도장 획득!</p>':'')+
       (r?.newBest&&r.previous>0?'<p class="daily-improvement">이전 최고보다 '+fmt(r.score-r.previous)+'점 더 모았어요.</p>':'')+
-      '<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기록 저장 실패 · 다시 저장하세요.':'기기 도전 기록 저장 완료')+'</p><p class="save-note">모험의 별·꾸미기 포인트·친밀도와 분리된 기록이에요.</p>';
+      '<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기록 저장 실패 · 다시 저장하세요.':'기기 도전 기록 저장 완료')+'</p><p class="save-note">메인게임의 별·캐릭터 성장과 분리된 기록이에요.</p>';
     if(info.remaining)modalButton(otherDay?'오늘의 새 도전':'한 번 더 도전',openDaily,true);
     else modalButton('햇살밭으로 돌아가기',goHome,true);
     if(resultDetails.persisted===false)modalButton('기록 다시 저장',()=>{$('v2-result-save').textContent=persist()?'기기 도전 기록 저장 완료':'아직 저장하지 못했어요.';});
@@ -1171,12 +1150,11 @@
     else if(type==='duel-result')duelResultModal();
     else if(type==='duel-restart'){
       modalHeader('NEW COMPUTER MATCH','새 대결을 시작할까요?','wink',null);
-      $('modal-content').innerHTML='<p>진행 중인 컴퓨터 대결을 마치고 새 보드와 15턴으로 시작해요. 정원 재고와 모험의 진행은 그대로예요.</p>';
+      $('modal-content').innerHTML='<p>진행 중인 컴퓨터 대결을 마치고 새 보드와 15턴으로 시작해요. 재배 재고와 메인게임 진행은 그대로예요.</p>';
       modalButton('새 대결 시작',()=>startDuel(false),true);modalButton('진행 중인 대결 이어하기',()=>startDuel(true));
     }
     else if(type==='daily-info')dailyInfoModal();
     else if(type==='daily-result')dailyResultModal();
-    else if(type==='garden-item') gardenItemModal(data.id);
     else if(type==='help') helpModal();
     else if(type==='score-info') scoreInfoModal();
     else if(type==='pause') {
@@ -1190,7 +1168,7 @@
       if(mode==='campaign'){
         modalButton('별·점수 안내',()=>showModal('score-info'));
               }
-      if(mode==='campaign')modalButton('이 정원 새로 시작',()=>showModal('restart'));
+      if(mode==='campaign')modalButton('이 단계 새로 시작',()=>showModal('restart'));
       else if(mode==='duel')modalButton('새 대결 시작',()=>showModal('duel-restart'));
       else modalButton('오늘의 도전 규칙',()=>showModal('daily-info'));
       audio.suspend(true);
@@ -1210,7 +1188,6 @@
     else if(type==='storybook') storybookModal();
     else if(type==='story') storyModal(data);
     else if(type==='promise') promiseModal(data.level||level);
-    else if(type==='world') worldModal(data.chapter||Math.ceil(level/10));
     else if(type==='journal') journalModal(data.chapter||Math.ceil(level/10));
     else if(type==='relations') relationsModal(data.type);
     else if(type==='world-guide') worldGuideModal();
@@ -1252,9 +1229,9 @@
     } else if(rankSubmission?.status==='queued') {
       panel.innerHTML=icon('trophy')+'<div><strong>연결되면 기록을 제출해요</strong><small>이 기기에 제출할 기록을 보관했어요.</small></div>';
     } else if(rankSubmission?.status==='error') {
-      panel.innerHTML=icon('help')+'<div><strong>이번 기록을 등록하지 못했어요</strong><small>'+esc(rankSubmission.error?.message||'정원 기록은 이 기기에 남아 있어요.')+'</small></div>';
+      panel.innerHTML=icon('help')+'<div><strong>이번 기록을 등록하지 못했어요</strong><small>'+esc(rankSubmission.error?.message||'게임 기록은 이 기기에 남아 있어요.')+'</small></div>';
     } else {
-      panel.innerHTML=icon('flower')+'<div><strong>이 기기에 남긴 정원 기록</strong><small>'+(rankRun?'이 판을 완성하면 주간·월간 랭킹에 기록을 제출해요.':'메인게임의 진행과 보상은 이 기기에 저장해요.')+'</small></div>';
+      panel.innerHTML=icon('flower')+'<div><strong>이 기기에 저장한 점수 기록</strong><small>'+(rankRun?'이 판을 완성하면 주간·월간 랭킹에 기록을 제출해요.':'메인게임의 진행과 보상은 이 기기에 저장해요.')+'</small></div>';
     }
   }
   async function retryRankings() {
@@ -1276,7 +1253,7 @@
   }
   function rankRow(entry,own=false) {
     if(!entry)return '';
-    return '<li class="rank-row '+(own||entry.isYou?'is-you':'')+'"><span class="rank-position '+(entry.rank<=3?'medal-'+entry.rank:'')+'">'+(entry.rank===1?icon('crown'):entry.rank)+'</span><span class="rank-avatar">'+art(Math.abs(entry.nickname.split('').reduce((a,c)=>a+c.charCodeAt(0),0))%6,'happy')+'</span><span class="rank-person"><strong>'+esc(entry.nickname)+(entry.isYou?'<i>나</i>':'')+'</strong><small>'+(rankScope==='campaign'?entry.completedStages+'개 정원 · 별 '+entry.stars:'검증된 최고 기록')+'</small></span><strong class="rank-points">'+fmt(entry.score)+'<small>점</small></strong></li>';
+    return '<li class="rank-row '+(own||entry.isYou?'is-you':'')+'"><span class="rank-position '+(entry.rank<=3?'medal-'+entry.rank:'')+'">'+(entry.rank===1?icon('crown'):entry.rank)+'</span><span class="rank-avatar">'+art(Math.abs(entry.nickname.split('').reduce((a,c)=>a+c.charCodeAt(0),0))%6,'happy')+'</span><span class="rank-person"><strong>'+esc(entry.nickname)+(entry.isYou?'<i>나</i>':'')+'</strong><small>'+(rankScope==='campaign'?entry.completedStages+'단계 완료 · 별 '+entry.stars:'검증된 최고 기록')+'</small></span><strong class="rank-points">'+fmt(entry.score)+'<small>점</small></strong></li>';
   }
   function renderCompetition(result) {
     const own=result.own,rival=result.rival,card=$('ranking-competition');
@@ -1329,15 +1306,16 @@
       '<div class="rank-segments" role="group" aria-label="랭킹 범위"><button data-scope="campaign" aria-pressed="'+(rankScope==='campaign')+'">'+(rankGameplay==='campaign-v2'?'메인게임':'이전 온라인 기록')+'</button><button data-scope="stage" aria-pressed="'+(rankScope==='stage')+'">단계별</button></div>'+
       '<div class="rank-period" role="group" aria-label="랭킹 기간"><button data-period="week" aria-pressed="'+(rankPeriod==='week')+'">이번 주</button><button data-period="month" aria-pressed="'+(rankPeriod==='month')+'">이번 달</button><button data-period="all" aria-pressed="'+(rankPeriod==='all')+'">전체 기간</button><span id="ranking-population"></span></div>'+
       (rankScope==='stage'?'<label class="rank-stage-select"><span>단계 선택</span><select id="ranking-stage" aria-label="랭킹 단계">'+(rankGameplay==='campaign-v2'?LumiLevelsFun:LumiLevels).map(d=>'<option value="'+d.id+'" '+(d.id===rankStage?'selected':'')+'>'+String(d.id).padStart(2,'0')+' · '+esc(d.title)+'</option>').join('')+'</select></label>':'')+
-      '<p class="save-note">'+(rankGameplay==='campaign-v2'?'메인게임의 검증된 클리어 점수로 경쟁해요. 단계별 최고 기록을 합산하고, 컴퓨터 대결은 기기 기록으로 보관해요.':'이전 온라인 기록과 주간 선물을 보관하고 있어요. 현재 메인게임과 점수 규칙이 달라 별도로 표시해요.')+'</p>'+
+      '<p class="save-note">'+(rankGameplay==='campaign-v2'?'메인게임의 검증된 클리어 점수로 경쟁해요. 단계별 최고 기록을 합산하고, 유저 대결 전적은 대결 순위에서 확인해요.':'이전 온라인 기록과 주간 선물을 보관하고 있어요. 현재 메인게임과 점수 규칙이 달라 별도로 표시해요.')+'</p>'+
       '<div id="ranking-competition" class="competition-card"><div class="ranking-loading"><span class="mini-spinner"></span>기록을 불러오고 있어요</div></div>'+
       '<section id="weekly-panel" class="weekly-panel" aria-label="주간 목표와 보상"></section>'+
-      '<div class="ranking-section-heading"><strong>정원의 반짝이는 친구들</strong><span>최고 기록 TOP 50</span></div>'+
+      '<div class="ranking-section-heading"><strong>점수 순위</strong><span>최고 기록 TOP 50</span></div>'+
       '<div id="ranking-results" class="ranking-results" aria-live="polite"><div class="ranking-loading"><span class="mini-spinner"></span>반짝이는 기록을 불러와요</div></div>'+
       '<div id="ranking-own"></div><p class="ranking-reset" id="ranking-reset"></p><p class="ranking-legacy" id="ranking-legacy"></p>'+
-      '<details class="ranking-profile"><summary>'+icon('settings')+'랭킹 이름 · 기록 안내</summary><form id="nickname-form" novalidate><label for="nickname-input">다른 친구에게 보이는 이름</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" value="'+esc(identity?.nickname||'')+'" placeholder="정원에서 사용할 이름" required><button type="submit">저장</button></div><p id="nickname-status" role="status"></p></form><p>전체 순위는 단계별 최고 점수의 합이에요. 같은 단계를 반복해도 점수가 중복 가산되지는 않아요. 서버에서 플레이를 재현해 확인한 클리어만 반영돼요.</p><p>주간은 월요일 오전 9시, 월간은 매월 1일 오전 9시(한국 시간)에 새로 시작해요. 판을 시작한 주·월의 기록으로 집계되며 72시간 안에 제출해야 해요.</p><button id="ranking-gameplay" class="secondary-button">'+(rankGameplay==='campaign-v2'?'이전 온라인 기록 · 주간 선물 보기':'현재 메인게임 랭킹 보기')+'</button></details>';
+      '<details class="ranking-profile"><summary>'+icon('settings')+'랭킹 이름 · 기록 안내</summary><form id="nickname-form" novalidate><label for="nickname-input">다른 유저에게 보이는 닉네임</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" value="'+esc(identity?.nickname||'')+'" placeholder="게임에서 사용할 이름" required><button type="submit">저장</button></div><p id="nickname-status" role="status"></p></form><p>전체 순위는 단계별 최고 점수의 합이에요. 같은 단계를 반복해도 점수가 중복 가산되지는 않아요. 서버에서 플레이를 재현해 확인한 클리어만 반영돼요.</p><p>주간은 월요일 오전 9시, 월간은 매월 1일 오전 9시(한국 시간)에 새로 시작해요. 판을 시작한 주·월의 기록으로 집계되며 72시간 안에 제출해야 해요.</p><button id="ranking-gameplay" class="secondary-button">'+(rankGameplay==='campaign-v2'?'이전 온라인 기록 · 주간 선물 보기':'현재 메인게임 랭킹 보기')+'</button></details>';
     $('modal-actions').replaceChildren();
     modalButton('메인게임 이어하기',resumeCampaign,true);
+    modalButton('유저 대결 순위 · 전적',()=>openOnline('ranking'));
     modalButton(screen==='play'?'퍼즐로 돌아가기':'홈으로 돌아가기',closeModal);
     for(const button of $('modal-content').querySelectorAll('[data-scope]'))button.addEventListener('click',()=>{rankScope=button.dataset.scope;rankingModal();});
     for(const button of $('modal-content').querySelectorAll('[data-period]'))button.addEventListener('click',()=>{rankPeriod=button.dataset.period;rankingModal();});
@@ -1405,11 +1383,11 @@
       if(recovery.required){
         $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('help')+'</span><strong>랭킹 계정의 연결을 확인해 주세요</strong><p>서버가 저장된 계정을 확인하지 못했어요.<br>기기 진행과 대기 기록은 그대로 보관하고 있어요.</p><button id="recover-ranking" class="secondary-button">랭킹 연결 방법 보기</button></div>';
         $('ranking-own').replaceChildren();$('ranking-reset').textContent='다시 연결할 때 기존 기록의 보관 방법을 먼저 안내해요.';
-        $('ranking-competition').innerHTML='<strong>정원과 친구의 기억은 그대로예요</strong><p>계정 연결 방법을 확인하고 보관한 온라인 기록을 관리해요.</p>';renderWeekly(false);updateRankStatus();
+        $('ranking-competition').innerHTML='<strong>게임 진행과 캐릭터 기록은 그대로예요</strong><p>계정 연결 방법을 확인하고 보관한 온라인 기록을 관리해요.</p>';renderWeekly(false);updateRankStatus();
         $('recover-ranking').addEventListener('click',()=>showModal('ranking-recovery'));return;
       }
       const offlineTitle=error.code==='REQUEST_TIMEOUT'?'연결에 시간이 조금 더 필요해요':error.code==='NETWORK_ERROR'?'랭킹 연결을 확인해 주세요':'잠시 연결을 기다리고 있어요';
-      const offlineMessage=error.code==='REQUEST_TIMEOUT'?'서버 응답을 기다리다 잠시 멈췄어요.<br>기록은 보관 중이니 다시 연결해 주세요.':error.code==='NETWORK_ERROR'?'네트워크 연결을 확인한 뒤 다시 눌러 주세요.<br>정원은 계속 즐길 수 있어요.':esc(String(error.message||'정원은 계속 즐길 수 있어요. 연결되면 다른 친구들의 기록을 만나봐요.').slice(0,160));
+      const offlineMessage=error.code==='REQUEST_TIMEOUT'?'서버 응답을 기다리다 잠시 멈췄어요.<br>기록은 보관 중이니 다시 연결해 주세요.':error.code==='NETWORK_ERROR'?'네트워크 연결을 확인한 뒤 다시 눌러 주세요.<br>메인게임은 계속 즐길 수 있어요.':esc(String(error.message||'메인게임은 계속 즐길 수 있어요. 연결되면 다른 친구들의 기록을 만나봐요.').slice(0,160));
       $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('flower')+'</span><strong>'+offlineTitle+'</strong><p>'+offlineMessage+'</p>'+(ranking.pendingCount?'<small>제출을 기다리는 기록 '+ranking.pendingCount+'개</small>':'')+'<button id="retry-ranking" class="secondary-button">다시 연결하기</button></div>';
       $('ranking-own').replaceChildren();$('ranking-reset').textContent='연습 기록은 이 기기에 저장돼요.';
       $('ranking-competition').innerHTML='<strong>연결되면 다음 라이벌을 만나요</strong><p>플레이 기록은 이 기기에 보관해요.</p>';renderWeekly(false);
@@ -1422,7 +1400,7 @@
     modalHeader('','랭킹 계정을 다시 연결할까요?','wink');
     $('modal-content').innerHTML='<p><strong>'+esc(recovery.nickname||'기존 랭킹 친구')+'</strong> 계정을 서버에서 확인하지 못했어요.</p>'+
       '<p>새 랭킹 계정을 연결하면 기존 계정 정보와 대기 기록 '+fmt(recovery.pendingCount)+'건을 이 기기에 따로 보관해요. 기존 기록을 새 계정의 점수로 옮기지는 않아요.</p>'+
-      '<p class="save-note">정원 해금·별·친구의 기억은 유지돼요. 현재 판은 기기 기록으로 이어가며 다음 새 메인게임부터 새 계정의 랭킹에 참여해요. 이전 온라인 기록은 새 계정의 순위에 합산하지 않아요.</p><label class="backup-field">새로운 고유 닉네임<input id="recovery-nickname" type="text" minlength="2" autocomplete="off" placeholder="기존 계정과 다른 이름"></label><p id="recovery-status" class="save-note" role="status"></p>';
+      '<p class="save-note">단계 해금·별·캐릭터 기록은 유지돼요. 현재 판은 기기 기록으로 이어가며 다음 새 메인게임부터 새 계정의 랭킹에 참여해요. 이전 온라인 기록은 새 계정의 순위에 합산하지 않아요.</p><label class="backup-field">새로운 고유 닉네임<input id="recovery-nickname" type="text" minlength="2" autocomplete="off" value="'+esc(ranking.getPendingRegistration?.()?.purpose==='reconnect'?ranking.getPendingRegistration().nickname:'')+'" placeholder="기존 계정과 다른 이름"></label><p id="recovery-status" class="save-note" role="status"></p>';
     modalButton('기존 기록 보관하고 새로 연결',async()=>{
       if(recoveryBusy)return;
       recoveryBusy=true;$('modal-close').disabled=true;
@@ -1459,7 +1437,7 @@
       '<div class="help-rule"><span>4</span><span><strong>4개는 한 줄 팡빛, 5개는 무지개.</strong><br>특수 빛모습은 이웃과 바꾸면 바로 발동!</span></div>'+
       '<div class="help-rule"><span>✿</span><span><strong>꽃봉오리 위에서 매치</strong>하면 꽃이 피어요.<br>두 겹 봉오리는 두 번. T·L 매치는 3×3 폭탄!</span></div>'+
       '<div class="help-rule"><span>×2</span><span><strong>햇살 합창! 충전 직후부터 매치 점수 두 배.</strong><br>남은 연쇄와 다음 교환 3회에 적용돼요.<br>힌트는 무제한, 바람·꽃비는 각각 2번!</span></div></div>'+
-      '<div class="help-rules"><div class="help-rule"><span>'+terrainIcon('weed')+'</span><span><strong>잡초</strong>는 직접 또는 옆 칸 매치로 제거해요. 두 겹은 두 번!</span></div><div class="help-rule"><span>'+terrainIcon('frost')+'</span><span><strong>서리</strong>는 직접 매치나 특수 팡빛으로 녹여요. 서리 위 친구는 교환할 수 없어요.</span></div><div class="help-rule"><span>'+icon('spark')+'</span><span>싱글 플레이에서 특수 팡빛끼리 교환하면 새로운 조합이 발동해요.</span></div></div><p class="help-bonus"><strong>남은 이동도 점수가 돼요.</strong><br>10회 이상 남기고 완성하면 별 3개!<br>친구 친밀도 혜택은 새 정원을 시작할 때 적용돼요.</p>'+
+      '<div class="help-rules"><div class="help-rule"><span>'+terrainIcon('weed')+'</span><span><strong>잡초</strong>는 직접 또는 옆 칸 매치로 제거해요. 두 겹은 두 번!</span></div><div class="help-rule"><span>'+terrainIcon('frost')+'</span><span><strong>서리</strong>는 직접 매치나 특수 팡빛으로 녹여요. 서리 위 친구는 교환할 수 없어요.</span></div><div class="help-rule"><span>'+icon('spark')+'</span><span>싱글 플레이에서 특수 팡빛끼리 교환하면 새로운 조합이 발동해요.</span></div></div><p class="help-bonus"><strong>남은 이동도 점수가 돼요.</strong><br>10회 이상 남기고 완성하면 별 3개!<br>캐릭터 친밀도 혜택은 새 판을 시작할 때 적용돼요.</p>'+
       '<div class="help-rules"><div class="help-rule"><span>'+terrainIcon('crate')+'</span><span><strong>상자</strong>는 교환을 막아요. 직접 또는 옆 매치로 한 겹씩 열어요.</span></div><div class="help-rule"><span>'+terrainIcon('delivery')+'</span><span><strong>씨앗 운반</strong>은 씨앗 아래 같은 열을 터뜨린 칸 수만큼 아래로 내려요.</span></div><div class="help-rule"><span>'+LumiCultivationView.icon('trap-tool')+'</span><span><strong>자물쇠 함정</strong>은 일반 매치로 풀리지 않아요. 판에 무료로 받은 함정 도구나 수확 아이템을 고른 뒤 함정 칸을 눌러요.</span></div><div class="help-rule"><span>2분</span><span><strong>남은 시간</strong> 안에 목표를 완성해요. 홈·일시정지·앱 전환·자동 연출 중에는 시간이 멈춰요. 0초에는 클리어 보상 없이 판을 마쳐요.</span></div></div><p class="keyboard-note">방향키: 이동 · Enter/Space: 선택<br>Shift + 방향키: 바로 교환 · Esc: 닫기</p>';
     modalButton('친구들과 놀러 가기',closeModal,true);modalButton('햇살밭의 작은 약속들',()=>showModal('world-guide'));
   }
@@ -1471,7 +1449,7 @@
     const targets=LumiRewards.starThresholds(game.target),rate=LumiRewards.moveValue(game.target);
     $('modal-content').innerHTML='<div class="star-guide">'+targets.map((target,i)=>'<div>'+icon('star')+'<strong>별 '+(i+1)+'개</strong><span>'+fmt(target)+'점</span></div>').join('')+'</div>'+
       '<p>미션을 완성하면 별 1개는 꼭 받아요.<br>별 2·3개는 보너스까지 더한 최종 점수로 정해져요.</p>'+
-      '<div class="bonus-guide"><strong>이 정원은 남은 이동 1회마다 +'+fmt(rate)+'점</strong><p>10회 이상 남기고 완성하면 별 3개까지 부족한 점수도 선물해요. 이 추가 점수는 결과창에 따로 보여요.</p></div>'+
+      '<div class="bonus-guide"><strong>이 단계는 남은 이동 1회마다 +'+fmt(rate)+'점</strong><p>10회 이상 남기고 완성하면 별 3개까지 부족한 점수도 선물해요. 이 추가 점수는 결과창에 따로 보여요.</p></div>'+
       '<p class="save-note">친구의 시작·매치 보너스도 총점에 포함돼요.<br>진행 중이던 이전 버전의 판은 기존 규칙으로 마무리해요.</p>';
     modalButton('좋아, 같이 모아보자!',closeModal,true);
   }
@@ -1495,7 +1473,7 @@
     node.innerHTML='<div class="friendship-result-head"><span class="friendship-result-avatar">'+art(buddyType,up?'excited':'happy')+'</span><div><small>'+esc(c.name)+' · '+(verified?'리그 친밀도':'친구 친밀도')+'</small><strong>'+(up?'Lv.'+after.level+' '+after.label+'!':'Lv.'+after.level+' '+after.label)+'</strong></div><b>+'+fmt(gainedXp)+' XP</b></div>'+
       '<div class="friendship-result-meter" role="progressbar" aria-label="'+esc(c.name)+' 친밀도" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(after.progress*100)+'"><span style="width:'+after.progress*100+'%"></span></div>'+
       '<div class="friendship-result-detail"><span>팡빛 모으기 +'+fmt(reward.collectedXp)+' · 클리어 +'+fmt(reward.clearXp)+'</span><span>'+fmt(displayAfter)+(after.next?' / '+after.next:'')+'</span></div>'+
-      '<p class="friendship-perk '+(up?'unlocked':'')+'">'+icon(up?'spark':'heart')+'<span><strong>'+(up?'새 혜택 · ':'')+esc(after.perkLabel)+'</strong>'+esc(after.perkDescription)+(up?' 다음 정원부터 적용돼요.':'')+'</span></p>'+
+      '<p class="friendship-perk '+(up?'unlocked':'')+'">'+icon(up?'spark':'heart')+'<span><strong>'+(up?'새 혜택 · ':'')+esc(after.perkLabel)+'</strong>'+esc(after.perkDescription)+(up?' 다음 판부터 적용돼요.':'')+'</span></p>'+
       (next?'<small class="friendship-next">다음 선물 · Lv.'+(after.level+1)+' '+esc(next.perkLabel)+'</small>':'<small class="friendship-next">모든 친구 혜택이 열렸어요!</small>')+
       (!verified?'<small class="friendship-verification">'+(pending?'연결 후 검증되면 리그 친밀도에도 반영돼요.':'이번 판 +'+fmt(gainedXp)+' XP를 기기에 저장했어요.')+(displayAfter>afterXp?' 보관된 '+fmt(displayAfter)+' XP와 열린 혜택은 유지돼요.':'')+'</small>':'');
     if(memoryAfter>memoryBefore){
@@ -1511,37 +1489,14 @@
       if(up)pulse(node.querySelector('.friendship-result-avatar'));
     }
   }
-  function firstGardenAvailable(){
-    const garden=LumiGarden.summary(profile);
-    return level===1&&garden.balance>=LumiGarden.catalog[0].price&&!garden.garden.owned.some(id=>LumiGarden.catalog.slice(0,2).some(i=>i.id===id));
-  }
   function rewardSummary(win){
     if(!win)return '';
-    const amount=resultDetails.seedAward||0;
-    return cultivationController.rewardMarkup(resultDetails.cultivation)+(resultDetails.cultivationError?'<p class="cult-pending-reward" role="status">클리어 선물을 보관했어요. 정원에서 다시 받을 수 있어요.</p>':'')+'<section class="v2-reward-ceremony reward-compact" aria-label="획득 보상"><div class="v2-reward-head"><span class="v2-seed-medal">'+icon('leaf')+'</span><div><small>이번 판 꾸미기 포인트</small><strong>'+(amount?'+'+fmt(amount):'추가 보상 없음')+'</strong></div><span class="v2-reward-total">보유 '+fmt(LumiGarden.summary(profile).balance)+'</span></div></section>';
+    return cultivationController.rewardMarkup(resultDetails.cultivation)+(resultDetails.cultivationError?'<p class="cult-pending-reward" role="status">클리어 보상을 보관했어요. 아이템 재배에서 다시 받을 수 있어요.</p>':'');
   }
   function resultMoment(){
-    const story=LumiStory.stageForLevel(level,storyDefinition(level)),friend=LumiArt.names[story.speaker];
-    let kind='story',picture=portrait(story.speaker,'happy'),eyebrow=friend+'와 함께 바꾼 하루',title=story.place,body=story.after,action='';
-    const restored=resultDetails.restored?.[0],keepsake=LumiWardrobe.catalog.find(i=>resultDetails.newKeepsakes?.includes(i.id));
-    if(resultDetails.cultivation){
-      const type=resultDetails.cultivation.seedType,c=LumiArt.characters[type];kind='cultivation';picture=portrait(type,'happy');eyebrow='퍼즐에서 정원으로';title=c.name+'의 씨앗을 만났어요';body='밭에 심고 비료를 주면 친구가 자라요. 다 자란 친구가 자기만의 아이템을 선물해요.';
-    }else if(firstGardenAvailable()){
-      const item=LumiGarden.catalog[0];kind='first-garden';picture=LumiHome.decoration(item);eyebrow='첫 퍼즐 → 나의 정원';title='첫 화단을 꾸밀 수 있어요';
-      body='꾸미기 포인트 '+item.price+'로 '+item.name+'을 놓아 보세요. 포포가 돌아올 자리가 달라져요.';
-    }else if(restored){
-      const state=LumiJourney.getRestoration(profile,restored.chapter);kind='restoration';eyebrow='우리 손으로 복원 완료';title=restored.name;body=restored.restoredText;
-      picture=LumiArt.landmark(restored.chapter,state.restored,'result-place-'+(++uid),state.projects.map(p=>p.state==='restored'),Boolean(profile.stars[restored.chapter*10-1]));
-      action='<button type="button" data-result-garden="'+restored.chapter+'">변한 정원 보기 →</button>';
-    }else if(keepsake){
-      kind='keepsake';picture=LumiWardrobe.illustration(keepsake,'result-keepsake-'+(++uid));eyebrow=LumiArt.names[keepsake.type]+'와 더 가까워졌어요';title=keepsake.name+' 해금';
-      body='함께 모은 빛으로 친구의 소품이 열렸어요. 지금 착용하면 홈과 퍼즐에서도 함께해요.';
-      action='<button type="button" data-world-friend="'+keepsake.type+'">친구에게 입혀 주기 →</button>';
-    }else if(!resultDetails.firstClear){
-      kind='record';eyebrow='다시 걸으며 남긴 기록';title=resultDetails.newBest?'새로운 최고 기록!':resultDetails.starsAdded?'별 '+resultDetails.starsAdded+'개를 더 모았어요':'다시 함께 걸은 길';
-      body=resultDetails.starsAdded?'별이 더 모여 정원 복원에 가까워졌어요.':resultDetails.newBest?'지난 최고 기록을 넘어섰어요. 이번에 찾은 길을 기억해요.':'모은 꾸미기 포인트는 유지돼요. 새 별이나 약속 도장에 도전해 보세요.';
-    }
-    return '<section class="result-moment" data-moment="'+kind+'" aria-label="이번 판의 변화"><span class="result-moment-art" aria-hidden="true">'+picture+'</span><div><small>'+esc(eyebrow)+'</small><h3>'+esc(title)+'</h3><p>'+esc(body)+'</p>'+action+'</div></section>';
+    const title=resultDetails.newBest?'새로운 최고 기록!':level+'단계 클리어';
+    const body='이번 점수 '+fmt(game.score)+'점 · 별 '+game.snapshot().stars+'개. '+(rankRun?'검증을 마치면 주간·월간 순위에 반영돼요.':'기기에 최고 기록을 저장했어요.');
+    return '<section class="result-moment" data-moment="record" aria-label="이번 판 기록"><span class="result-moment-art" aria-hidden="true">'+portrait(game.buddy?.type??profile.selectedBuddy,'happy')+'</span><div><small>메인 점수 도전</small><h3>'+esc(title)+'</h3><p>'+esc(body)+'</p></div></section>';
   }
   function retryAdvice(snapshot){
     const remaining=snapshot.terrainRemaining||{};
@@ -1559,26 +1514,22 @@
   function resultModal(win) {
     const snapshot=game.snapshot(),stars=snapshot.stars,parts=snapshot.scoreBreakdown,advice=win?null:retryAdvice(snapshot);
     $('modal').classList.add('result-modal','experience-result');
-    modalHeader(win?'STAGE '+String(level).padStart(2,'0')+' · IN FULL BLOOM':'다음 판에서 바꿀 한 가지',win?(level===TOTAL?'우리 정원이 완성됐어요!':resultDetails.firstClear?'함께 한 걸음 더!':'우리의 기록이 반짝여요'):(resultDetails.timeExpired?'시간이 끝났어요':'이번엔 여기까지 왔어요'),win?'excited':'wink',game.scoringVersion===4?game.buddy.type:profile.selectedBuddy);
+    modalHeader(win?'STAGE '+String(level).padStart(2,'0')+' · IN FULL BLOOM':'다음 판에서 바꿀 한 가지',win?(level===TOTAL?'50단계를 모두 클리어했어요!':resultDetails.newBest?'최고 기록을 경신했어요!':'단계 클리어!'):(resultDetails.timeExpired?'시간이 끝났어요':'이번엔 여기까지 왔어요'),win?'excited':'wink',game.scoringVersion===4?game.buddy.type:profile.selectedBuddy);
     const goals=snapshot.objectives.map(g=>'<span>'+art(g.type,win?'happy':'idle')+(g.current>=g.target?icon('check'):Math.max(0,g.target-g.current)+' 남음')+'</span>').join('')+
       (game.budsGoal?'<span>'+icon('flower')+(game.bloomed>=game.budsGoal?icon('check'):(game.budsGoal-game.bloomed)+' 남음')+'</span>':'')+Object.entries(snapshot.terrainRemaining||{}).filter(([kind])=>snapshot.terrainGoal[kind]).map(([kind,n])=>'<span aria-label="'+terrainName(kind)+' '+n+'개 남음">'+terrainIcon(kind)+(n?n+' 남음':icon('check'))+'</span>').join('')+(snapshot.deliveryGoal?'<span aria-label="씨앗 '+snapshot.deliveryRemaining+'개 남음">'+terrainIcon('delivery')+(snapshot.deliveryRemaining?snapshot.deliveryRemaining+' 남음':icon('check'))+'</span>':'')+(snapshot.trapGoal?'<span aria-label="자물쇠 함정 '+snapshot.trapsRemaining+'개 남음">'+icon('lock')+(snapshot.trapsRemaining?snapshot.trapsRemaining+' 남음':icon('check'))+'</span>':'');
-    const labels={clears:'첫 클리어',stars:'새 별',promises:'새 약속 도장',chapters:'챕터 완성'},seedParts=Object.entries(resultDetails.seedParts||{}).filter(([,n])=>n>0);
-    const keepsakes=LumiWardrobe.catalog.filter(i=>resultDetails.newKeepsakes?.includes(i.id));
     const highlight=[maxCombo>1?'최고 '+maxCombo+'연쇄':'',journeyRun?.metrics.specialsCreated?'특수 블록 '+journeyRun.metrics.specialsCreated+'개 생성':'',win&&game.moves?'이동 '+game.moves+'회 남김':''].filter(Boolean);
     const details='<details class="v2-result-details result-more"><summary>점수 · 보상 · 약속 자세히</summary><div class="result-detail-body">'+
       (parts?'<dl class="score-breakdown"><div><dt>퍼즐 · 연쇄 점수</dt><dd>'+fmt(parts.matchScore)+'</dd></div>'+
         (parts.buddyStartBonus+parts.buddyMatchBonus+(parts.buddyFeverBonus||0)?'<div><dt>친구 응원 보너스</dt><dd>+'+fmt(parts.buddyStartBonus+parts.buddyMatchBonus+(parts.buddyFeverBonus||0))+'</dd></div>':'')+
         (win&&snapshot.scoringVersion===4?'<div><dt>남은 이동 보너스</dt><dd>+'+fmt(parts.moveBonus)+'</dd></div>':'')+
         (parts.efficiencyBonus?'<div><dt>10회 여유 클리어 선물</dt><dd>+'+fmt(parts.efficiencyBonus)+'</dd></div>':'')+'</dl>':'')+
-      (seedParts.length?'<div class="v2-reward-parts">'+seedParts.map(([kind,n])=>'<span>'+labels[kind]+' <b>+'+n+'</b></span>').join('')+'</div>':win?'<p class="v2-reward-note">같은 별·약속 보상은 한 번만 받아요. 새 별과 약속 도장을 모으면 꾸미기 포인트를 더 얻어요.</p>':'')+
-      (keepsakes.length?'<div class="result-all-keepsakes" aria-label="이번 판에 열린 모든 소품">'+keepsakes.map(i=>'<button type="button" data-world-friend="'+i.type+'">'+LumiWardrobe.illustration(i,'all-keepsakes-'+(++uid))+'<span>'+esc(LumiArt.names[i.type])+' · '+esc(i.name)+'<small>친구에게 입혀 주기 →</small></span></button>').join('')+'</div>':'')+
       '<div class="result-detail"><div><span>남은 횟수</span><strong>'+game.moves+'</strong></div><div><span>최고 연쇄</span><strong>×'+maxCombo+'</strong></div><div><span>피운 꽃</span><strong>'+game.bloomed+'</strong></div></div>'+
       (win?'<div class="result-goals">'+goals+'</div>':'')+journeyResultCard(win)+(win?chapterResultCard()+'<div id="result-friendship" class="result-friendship"></div>':'')+
-      '<div id="result-ranking" class="result-ranking"></div><button type="button" class="result-replay" id="result-replay">'+(win?'이 정원 한 번 더':'햇살밭 지도 보기')+'</button></div></details>';
+      '<button type="button" class="result-replay" id="result-replay">'+(win?'이 단계 다시 도전':'단계 선택')+'</button></div></details>';
     $('modal-content').innerHTML=(win?'<div class="result-rating"><div class="result-stars" aria-label="별 '+stars+'개 획득">'+starMarkup(stars,true)+'</div><div class="result-score">'+fmt(game.score)+'<small>점</small></div></div>'+resultMoment():
-      (resultDetails.timeExpired?'<p class="timeout-explanation">2분의 플레이 시간이 끝났어요. 다음 판은 새 시간으로 시작해요.</p>':'')+'<section class="retry-coach" data-focus="'+advice.kind+'"><small>남은 목표에서 찾은 다음 요령</small><h3>'+esc(advice.title)+'</h3><p>'+esc(advice.tip)+'</p></section><div class="result-goals">'+goals+'</div><p class="retry-reassurance">모은 별과 정원은 그대로예요. 횟수 제한 없이 다시 도전할 수 있어요.</p>')+
+      (resultDetails.timeExpired?'<p class="timeout-explanation">2분의 플레이 시간이 끝났어요. 다음 판은 새 시간으로 시작해요.</p>':'')+'<section class="retry-coach" data-focus="'+advice.kind+'"><small>남은 목표에서 찾은 다음 요령</small><h3>'+esc(advice.title)+'</h3><p>'+esc(advice.tip)+'</p></section><div class="result-goals">'+goals+'</div><p class="retry-reassurance">모은 별과 아이템은 그대로예요. 횟수 제한 없이 다시 도전할 수 있어요.</p>')+
       (highlight.length?'<div class="result-highlights" aria-label="이번 판의 성취">'+highlight.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>':'')+
-      rewardSummary(win)+'<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기록 저장 실패 · 아래에서 다시 저장하세요.':'기기 기록 저장 완료')+'</p>'+
+      '<div id="result-ranking" class="result-ranking"></div>'+rewardSummary(win)+'<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기록 저장 실패 · 아래에서 다시 저장하세요.':'기기 기록 저장 완료')+'</p>'+
       (win&&level<TOTAL?'<div class="result-next-preview"><small>다음에 함께할 일</small><strong>'+String(level+1).padStart(2,'0')+' · '+esc(LumiLevelsFun[level].title)+'</strong></div>':'')+details;
     if(win){
       $('modal').classList.add('result-win');
@@ -1599,15 +1550,10 @@
     }
     wireStoryLinks();wireWorldLinks();updateResultRanking();
     $('result-replay').addEventListener('click',()=>win?openGarden(level):showModal('map'));
-    $('modal-content').querySelectorAll('[data-result-garden]').forEach(n=>n.addEventListener('click',()=>{gardenChapter=Number(n.dataset.resultGarden);closeModal();setScreen('decorations');}));
-    if(win&&resultDetails.cultivation){
-      modalButton('씨앗 심으러 가기',()=>{closeModal();setScreen('garden');},true);
-      if(level<TOTAL)modalButton('다음 단계로 →',()=>openGarden(level+1));
-    }else if(win&&firstGardenAvailable()){
-      modalButton('첫 정원 소품 꾸미기',firstDecoration,true);
-      modalButton('다음 단계로 →',()=>openGarden(level+1));
-    }else if(win&&level<TOTAL)modalButton('다음 단계로 →',()=>openGarden(level+1),true);
-    else modalButton(win?'햇살밭 지도 둘러보기':'다시 만나러 가기',()=>win?showModal('map'):openGarden(level),true);
+    if(win&&level<TOTAL)modalButton('다음 단계로 →',()=>openGarden(level+1),true);
+    else modalButton(win?'메인게임 순위 보기':'다시 도전',()=>win?showModal('ranking'):openGarden(level),true);
+    if(win&&level<TOTAL)modalButton('메인게임 순위 보기',()=>showModal('ranking'));
+    if(win&&resultDetails.cultivation)modalButton('아이템 재배',()=>{closeModal();setScreen('garden');});
     if(resultDetails.persisted===false)modalButton('기기 기록 다시 저장',()=>{resultDetails.persisted=rememberSession();$('v2-result-save').textContent=resultDetails.persisted?'기기 기록 저장 완료':'아직 저장할 수 없어요. 저장 공간을 확인해 주세요.';});
     modalButton('홈으로 돌아가기',goHome);
     updateFriendshipResult();
@@ -1619,9 +1565,9 @@
     const chapter=LumiStory.chapters[chapterId-1],state=LumiJourney.getRestoration(profile,chapterId);
     if(!LumiArt.landmark)return storyScene(chapterId,cast?chapter.spotlight:[]);
     return '<div class="world-vignette" data-world-chapter="'+chapterId+'" data-restored="'+state.restored+'">'+
-      '<span class="world-vignette-art" role="img" aria-label="'+esc(chapter.title)+', 세 곳 중 '+state.restored+'곳 복원">'+LumiArt.landmark(chapterId,state.restored,'world-'+(++uid),state.projects.map(p=>p.state==='restored'),Boolean(profile.stars[chapterId*10-1]))+'</span>'+
+      '<span class="world-vignette-art" role="img" aria-label="'+esc(chapter.title)+' 배경">'+LumiArt.landmark(chapterId,state.restored,'world-'+(++uid),state.projects.map(p=>p.state==='restored'),Boolean(profile.stars[chapterId*10-1]))+'</span>'+
       (cast?'<div class="world-vignette-cast" aria-hidden="true">'+chapter.spotlight.map(type=>art(type,'happy')).join('')+'</div>':'')+
-      '<span class="world-vignette-label">'+icon('leaf')+esc(chapter.title)+' <b>'+state.restored+' / 3</b></span></div>';
+      '<span class="world-vignette-label">'+icon('leaf')+esc(chapter.title)+'</span></div>';
   }
   function chapterTabs(chapterId,attribute) {
     return '<div class="chapter-tabs world-tabs" role="tablist" aria-label="햇살밭 지역">'+LumiStory.chapters.map(c=>'<button role="tab" aria-selected="'+(chapterId===c.id)+'" '+attribute+'="'+c.id+'" aria-label="'+c.id+'장 '+esc(c.title)+'"><span>'+String(c.id).padStart(2,'0')+'</span><small>'+esc(['새싹','수로','온실','과수원','축제'][c.id-1])+'</small></button>').join('')+'</div>';
@@ -1656,7 +1602,7 @@
   function promiseCard(id,run=null) {
     const status=LumiJourney.status(id,run),earned=Boolean(profile.journey?.stamps[id-1]);
     const displayed=earned?status.target:Math.min(status.current,status.target),copy=promiseCopy(id,status.task);
-    return '<section class="promise-detail '+(earned?'earned':'')+'"><div class="promise-detail-heading"><span class="promise-seal">'+icon(earned?'check':'leaf')+'</span><div><small>선택 목표 · 햇살 약속</small><h3>'+esc(status.task.title)+'</h3></div><b>'+ (earned?'도장 보관 중':Math.min(status.current,status.target)+' / '+status.target)+'</b></div><p>'+esc(copy.description)+'</p><div class="promise-detail-track" role="progressbar" aria-label="'+(earned?'간직한 햇살 약속 도장':'이번 판 햇살 약속')+'" aria-valuemin="0" aria-valuemax="'+status.target+'" aria-valuenow="'+displayed+'"><span style="width:'+(earned?100:status.progress*100)+'%"></span></div><p class="promise-tip">'+icon('bulb')+esc(copy.tip)+'</p><small class="promise-rule">'+(earned?'이 단계의 도장은 이미 간직했어요. 다시 도전해도 도장 수는 늘지 않아요.':'이번 판에서 약속을 이루고 클리어하면 도장 1개! 도장은 햇살밭 복원에 쓰여요.')+'<br>약속을 놓쳐도 다음 단계로 갈 수 있어요.</small></section>';
+    return '<section class="promise-detail '+(earned?'earned':'')+'"><div class="promise-detail-heading"><span class="promise-seal">'+icon(earned?'check':'leaf')+'</span><div><small>선택 목표 · 햇살 약속</small><h3>'+esc(status.task.title)+'</h3></div><b>'+ (earned?'도장 보관 중':Math.min(status.current,status.target)+' / '+status.target)+'</b></div><p>'+esc(copy.description)+'</p><div class="promise-detail-track" role="progressbar" aria-label="'+(earned?'간직한 햇살 약속 도장':'이번 판 햇살 약속')+'" aria-valuemin="0" aria-valuemax="'+status.target+'" aria-valuenow="'+displayed+'"><span style="width:'+(earned?100:status.progress*100)+'%"></span></div><p class="promise-tip">'+icon('bulb')+esc(copy.tip)+'</p><small class="promise-rule">'+(earned?'이 단계의 도장은 이미 간직했어요. 다시 도전해도 도장 수는 늘지 않아요.':'이번 판에서 약속을 이루고 클리어하면 도장 1개! 도장은 선택 목표를 달성한 기록이에요.')+'<br>약속을 놓쳐도 다음 단계로 갈 수 있어요.</small></section>';
   }
   function stageStoryCard(id,after=false) {
     const story=LumiStory.stageForLevel(id,storyDefinition(id)),friend=LumiArt.characters[story.speaker];
@@ -1669,38 +1615,17 @@
     modalHeader('A LITTLE PROMISE · '+String(id).padStart(2,'0'),def.title,'happy',null);
     $('modal-content').innerHTML=worldVignette(def.chapter)+stageStoryCard(id)+
       '<div class="story-play-link"><span>'+icon('spark')+'이번에 함께 할 일</span><strong>'+esc(def.terrain?.length||def.delivery?.length?def.recommendedSkill:story.action)+'</strong><p>위쪽에 표시된 목표를 모두 채우면 다음 길이 열려요.</p></div>'+
-      promiseCard(id,id===level?journeyRun:null)+
-      '<button class="world-text-link" id="promise-world">'+icon('leaf')+'도장이 바꾸는 햇살밭 보기 <span>→</span></button>';
-    $('promise-world').addEventListener('click',()=>showModal('world',{chapter:def.chapter}));
+      promiseCard(id,id===level?journeyRun:null);
     modalButton(id===level&&!gameEnded()?'약속 기억하고 계속하기':'이 단계 만나보기',()=>id===level&&!gameEnded()?closeModal():showModal('level',{id}),true);
     modalButton('햇살밭 일기 모아보기',()=>showModal('journal',{chapter:def.chapter}));
   }
   function journeyResultCard(win) {
     const status=LumiJourney.status(level,journeyRun),earned=Boolean(profile.journey?.stamps[level-1]),awarded=resultDetails.journey?.awarded;
     const title=awarded?'햇살 약속 도장을 받았어요!':earned?'간직한 약속 위에, 새로운 추억':status.complete?'약속은 이뤘어요. 다음에는 클리어까지!':'다음에는 이 약속도 함께해요';
-    return '<button class="result-promise '+(awarded?'new-stamp':'')+'" data-promise-level="'+level+'"><span class="result-promise-seal">'+icon(awarded||earned?'check':'leaf')+'</span><span><strong>'+title+'</strong><small>'+esc(status.task.title)+' · '+Math.min(status.current,status.target)+' / '+status.target+'</small></span><b aria-hidden="true">›</b></button>'+
-      (resultDetails.restored?.length?'<button class="restoration-earned" data-world-chapter="'+Math.ceil(level/10)+'">'+icon('spark')+'<span><small>햇살밭에 생긴 변화</small><strong>'+resultDetails.restored.map(p=>esc(p.name)).join(' · ')+'</strong><span>우리의 손길로 돌아왔어요. 보러 가기 →</span></span></button>':'');
+    return '<button class="result-promise '+(awarded?'new-stamp':'')+'" data-promise-level="'+level+'"><span class="result-promise-seal">'+icon(awarded||earned?'check':'leaf')+'</span><span><strong>'+title+'</strong><small>'+esc(status.task.title)+' · '+Math.min(status.current,status.target)+' / '+status.target+'</small></span><b aria-hidden="true">›</b></button>';
   }
   function nextJourneyLevel(chapterId) {
     return LumiJourney.recommendLevel(profile,chapterId);
-  }
-  function worldModal(chapterId) {
-    $('modal-actions').replaceChildren();
-    chapterId=Math.max(1,Math.min(5,Math.floor(Number(chapterId)||1)));
-    const chapter=LumiStory.chapters[chapterId-1],state=LumiJourney.getRestoration(profile,chapterId);
-    const all=LumiJourney.restorationSummary(profile),total=all.reduce((n,c)=>n+c.restored,0);
-    $('modal').classList.add('world-modal');
-    modalHeader('OUR SUNPATCH · '+total+' / 15','우리 손으로 밝힌 햇살밭','happy',null);
-    $('modal-content').innerHTML=chapterTabs(chapterId,'data-world-tab')+worldVignette(chapterId)+
-      '<div class="world-status"><span>'+icon('star')+'<b>'+state.stars+'</b> / 30 별</span><span>'+icon('leaf')+'<b>'+state.stamps+'</b> / 10 약속</span><span>'+icon('flower')+'<b>'+state.restored+'</b> / 3 장소</span></div>'+
-      '<p class="world-intent">'+esc(chapter.goal)+'</p><p class="world-hint">이야기로 되찾은 장소를 별과 도장으로 더 풍성하게 꾸며요. 모은 별과 도장은 사라지지 않고, 조건을 채우면 꾸밈이 자동으로 완성돼요.</p>'+
-      '<div class="restoration-projects">'+state.projects.map((p,i)=>'<article class="restoration-project '+p.state+'"><span class="restoration-number">'+(p.state==='restored'?icon('check'):String(i+1).padStart(2,'0'))+'</span><div class="restoration-project-body"><small>'+(p.state==='restored'?'우리의 꾸밈 완성':'함께 가꾸는 장소')+'</small><h3>'+esc(p.name)+'</h3><p>'+esc(p.state==='restored'?p.restoredText:p.description)+'</p><div class="restoration-requirements">'+p.requirements.map(r=>'<span class="'+(r.complete?'done':'')+'">'+icon(r.complete?'check':'lock')+esc(r.label)+' <b>'+r.current+' / '+r.target+'</b></span>').join('')+'</div><div class="restoration-track" role="progressbar" aria-label="'+esc(p.name)+' 복원" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(p.progress*100)+'"><span style="width:'+p.progress*100+'%"></span></div></div></article>').join('')+'</div>'+
-      '<div class="world-note">'+icon('heart')+'이곳의 도장과 복원 풍경은 이 기기에 간직해요.</div>';
-    $('modal-content').querySelectorAll('[data-world-tab]').forEach(n=>n.addEventListener('click',()=>worldModal(Number(n.dataset.worldTab))));
-    const next=nextJourneyLevel(chapterId);
-    modalButton(state.restored===3?'이 장의 추억 다시 만나기':profile.unlocked<(chapterId-1)*10+1?'지금 열린 길부터 함께하기':'햇살을 모으러 가기',()=>showModal('level',{id:next}),true);
-    modalButton('이 지역의 일기',()=>showModal('journal',{chapter:chapterId}));
-    modalButton('지금 퍼즐로 돌아가기',closeModal);
   }
   function journalModal(chapterId) {
     $('modal-actions').replaceChildren();
@@ -1714,7 +1639,7 @@
         return '<details class="journal-page" '+(s.level===level?'open':'')+'><summary><span>'+String(s.level).padStart(2,'0')+'</span><strong>'+esc(s.title)+'</strong><b>'+icon(stamp?'leaf':complete?'check':'book')+'</b></summary><div class="journal-page-body">'+stageStoryCard(s.level)+'<div class="journal-after"><small>'+(complete?'함께 지나온 뒤':'아직 이어 쓰는 중')+'</small><p>'+esc(complete?s.after:'이 단계를 클리어하면 다음 이야기가 기록돼요.')+'</p></div><button data-promise-level="'+s.level+'" class="journal-promise">'+icon(stamp?'check':'leaf')+esc(LumiJourney.taskForLevel(s.level).title)+(stamp?' · 도장 획득':' · 약속 보기')+'<span>→</span></button></div></details>';
       }).join('')+'</div>';
     $('modal-content').querySelectorAll('[data-journal-tab]').forEach(n=>n.addEventListener('click',()=>journalModal(Number(n.dataset.journalTab))));
-    wireWorldLinks();modalButton('우리의 햇살밭 보기',()=>showModal('world',{chapter:chapterId}),true);modalButton('지금 모험으로 돌아가기',closeModal);
+    wireWorldLinks();modalButton('돌아가기',closeModal,true);
   }
   function worldGuideModal() {
     $('modal').classList.add('world-guide-modal');
@@ -1750,7 +1675,6 @@
   }
   function wireWorldLinks() {
     $('modal-content').querySelectorAll('[data-promise-level]').forEach(n=>n.addEventListener('click',()=>showModal('promise',{level:Number(n.dataset.promiseLevel)})));
-    $('modal-content').querySelectorAll('[data-world-chapter]').forEach(n=>{if(n.tagName==='BUTTON')n.addEventListener('click',()=>showModal('world',{chapter:Number(n.dataset.worldChapter)}));});
     $('modal-content').querySelectorAll('[data-world-friend]').forEach(n=>n.addEventListener('click',()=>showModal('character',{type:Number(n.dataset.worldFriend)})));
   }
   function storybookModal() {
@@ -1760,13 +1684,12 @@
     $('modal-content').innerHTML=worldVignette(Math.ceil(level/10))+
       '<div class="world-intro"><strong>우리는 밭뭉치!</strong><p>과일과 채소에 빛씨앗이 깃들어 깨어난 친구들. 흩어진 빛씨앗을 찾아 함께 여행해요.</p><button id="story-prologue" class="story-inline-button">'+icon('book')+'처음 이야기 다시 읽기</button></div>'+
       '<div class="storybook-progress"><span>해바라기 등대의 빛</span><strong>'+restored+' / 5</strong><div><span style="width:'+restored*20+'%"></span></div></div>'+
-      '<div class="world-hub-links"><button id="storybook-world">'+icon('leaf')+'<span><strong>우리의 햇살밭</strong><small>별과 도장으로 가꾸는 15곳</small></span><b>›</b></button><button id="storybook-journal">'+icon('book')+'<span><strong>빛씨앗 여행 일기</strong><small>50번의 만남, 50개의 작은 약속</small></span><b>›</b></button><button id="storybook-guide">'+icon('spark')+'<span><strong>햇살밭의 작은 약속들</strong><small>팡빛과 씨앗 거울은 무엇일까요?</small></span><b>›</b></button></div>'+
+      '<div class="world-hub-links"><button id="storybook-journal">'+icon('book')+'<span><strong>빛씨앗 여행 일기</strong><small>50번의 만남, 50개의 작은 약속</small></span><b>›</b></button><button id="storybook-guide">'+icon('spark')+'<span><strong>햇살밭의 작은 약속들</strong><small>팡빛과 씨앗 거울은 무엇일까요?</small></span><b>›</b></button></div>'+
       '<div class="story-chapters">'+LumiStory.chapters.map(c=>{
         const available=profile.unlocked>=(c.id-1)*10+1,complete=profile.stars[c.id*10-1]>0;
         return '<article class="story-chapter '+(complete?'complete':'')+'"><span class="chapter-seal">'+(complete?icon('flower'):String(c.id).padStart(2,'0'))+'</span><div><small>STAGE '+((c.id-1)*10+1)+'–'+c.id*10+'</small><h3>'+esc(c.title)+'</h3><p>'+esc(c.summary)+'</p><div class="story-chapter-actions"><button data-story-opening="'+c.id+'" '+(available?'':'disabled')+'>'+icon(available?'book':'lock')+(available?'이야기 읽기':((c.id-1)*10+1)+'단계에서 열려요')+'</button>'+(complete?'<button data-story-ending="'+c.id+'">'+icon('spark')+'빛씨앗의 기억</button>':'')+'</div><span class="story-keepsake">'+icon(complete?'check':'lock')+esc(c.keepsake.name)+(complete?' · 간직한 추억':' · '+c.id*10+'단계 완료 시')+'</span></div></article>';
       }).join('')+'</div>';
     $('story-prologue').addEventListener('click',()=>showModal('story',{phase:'prologue'}));
-    $('storybook-world').addEventListener('click',()=>showModal('world'));
     $('storybook-journal').addEventListener('click',()=>showModal('journal'));
     $('storybook-guide').addEventListener('click',()=>showModal('world-guide'));
     wireStoryLinks();modalButton('빛씨앗 찾으러 가기',closeModal,true);modalButton('밭뭉치 친구들',()=>showModal('album'));
@@ -1809,24 +1732,19 @@
     chapterId=Math.max(1,Math.min(5,chapterId));
     const chapter=LumiLevels.chapters[chapterId-1];
     $('modal').classList.add('wide','garden-map');modalHeader('FIFTY LITTLE ADVENTURES','빛씨앗을 찾아, 50단계','happy',null);
-    $('modal-content').innerHTML='<div class="chapter-tabs" role="tablist" aria-label="정원 챕터">'+LumiLevels.chapters.map(c=>'<button role="tab" aria-selected="'+(c.id===chapterId)+'" data-chapter="'+c.id+'" aria-label="'+c.id+'장 '+esc(c.title)+'"><span>'+String(c.id).padStart(2,'0')+'</span><small>'+((c.id-1)*10+1)+'–'+(c.id*10)+'</small></button>').join('')+'</div>'+
+    $('modal-content').innerHTML='<div class="chapter-tabs" role="tablist" aria-label="단계 구간">'+LumiLevels.chapters.map(c=>'<button role="tab" aria-selected="'+(c.id===chapterId)+'" data-chapter="'+c.id+'" aria-label="'+c.id+'장 '+esc(c.title)+'"><span>'+String(c.id).padStart(2,'0')+'</span><small>'+((c.id-1)*10+1)+'–'+(c.id*10)+'</small></button>').join('')+'</div>'+
       '<div class="chapter-intro" style="--chapter-color:'+chapter.color+'"><span>CHAPTER '+String(chapterId).padStart(2,'0')+'</span><h3>'+esc(chapter.title)+'</h3><p>'+esc(chapter.subtitle)+'</p></div><div class="map-grid map-fifty">'+LumiLevelsFun.filter(d=>d.chapter===chapterId).map(def=>{
         const locked=def.id>profile.unlocked;
         return '<button class="map-level '+(def.id===level?'current':'')+' '+def.difficulty+'" data-level="'+def.id+'" '+(locked?'disabled':'')+' aria-label="'+def.id+'번 '+esc(def.title)+', '+(locked?'잠김':profile.stars[def.id-1]+'별')+(profile.journey?.stamps[def.id-1]?', 햇살 도장 획득':'')+'"><strong>'+String(def.id).padStart(2,'0')+'</strong><span class="map-stars">'+(locked?icon('lock'):starMarkup(profile.stars[def.id-1]))+'</span>'+(profile.journey?.stamps[def.id-1]?'<span class="map-promise-stamp" aria-hidden="true">'+icon('leaf')+'</span>':'')+(def.difficulty!=='normal'?'<small>'+esc(def.difficultyLabel)+'</small>':'')+'</button>';
-      }).join('')+'</div><div class="map-legend"><span>● 산책</span><span class="hard">● 도전</span><span class="expert">● 대모험</span></div><p class="save-note">별 '+profile.stars.reduce((a,b)=>a+b,0)+' / '+(TOTAL*3)+' · '+profile.stars.filter(n=>n>0).length+' / '+TOTAL+' 정원 완료</p>';
+      }).join('')+'</div><div class="map-legend"><span>● 산책</span><span class="hard">● 도전</span><span class="expert">● 대모험</span></div><p class="save-note">별 '+profile.stars.reduce((a,b)=>a+b,0)+' / '+(TOTAL*3)+' · '+profile.stars.filter(n=>n>0).length+' / '+TOTAL+' 단계 완료</p>';
     $('modal-content').querySelectorAll('[data-chapter]').forEach(n=>n.addEventListener('click',()=>mapModal(Number(n.dataset.chapter))));
     $('modal-content').querySelectorAll('.map-level').forEach(n=>n.addEventListener('click',()=>{audio.play('button');showModal('level',{id:Number(n.dataset.level)});}));
     const lore=LumiStory.chapters[chapterId-1];
     const storyPanel=document.createElement('div');storyPanel.className='map-story';
     storyPanel.innerHTML='<span class="map-story-art">'+art(lore.spotlight[0],'happy')+'</span><div><small>햇살지기의 이번 약속</small><strong>'+esc(lore.goal)+'</strong><button data-story-opening="'+chapterId+'" '+(profile.unlocked<(chapterId-1)*10+1?'disabled':'')+'>'+icon('book')+'이 장의 이야기</button></div>';
     $('modal-content').querySelector('.chapter-intro').after(storyPanel);wireStoryLinks();
-    const town=document.createElement('button');town.className='map-world-preview';
-    const restored=LumiJourney.getRestoration(profile,chapterId);
-    town.innerHTML=worldVignette(chapterId,false)+'<span><strong>우리가 바꾸는 '+esc(chapter.title)+'</strong><small>복원 '+restored.restored+' / 3 · 약속 '+restored.stamps+' / 10</small></span><b>›</b>';
-    town.addEventListener('click',()=>showModal('world',{chapter:chapterId}));
-    $('modal-content').querySelector('.chapter-intro').after(town);
     modalButton('햇살밭 이야기 모아보기',()=>showModal('storybook'));
-    modalButton('지금 정원으로 돌아가기',closeModal,true);
+    modalButton('게임으로 돌아가기',closeModal,true);
   }
   function levelModal(id) {
     if(!Number.isInteger(id) || id<1 || id>profile.unlocked){showModal('map');return;}
@@ -1838,9 +1756,9 @@
       '</div><div class="level-info">이동 '+def.moves+'번 · 최고 기록 '+fmt(profile.bestScores[id-1])+'점</div>'+
       '<p class="level-strategy"><strong>'+esc(def.difficultyLabel)+' · '+('●'.repeat(def.rating||1))+'</strong><br>'+esc(def.recommendedSkill||def.intent||'세 친구의 만남을 찾아보세요.')+'</p>'+
       '<div class="result-stars">'+starMarkup(profile.stars[id-1])+'</div>'+promiseCard(id,id===level?journeyRun:null)+
-      (replacing?'<p class="level-resume-notice">'+storedSession.level+'단계 퍼즐이 진행 중이에요. 새 판을 시작하면 그 판의 남은 횟수와 보드는 바뀌며, 모은 별과 정원은 유지돼요.</p>':'');
+      (replacing?'<p class="level-resume-notice">'+storedSession.level+'단계 퍼즐이 진행 중이에요. 새 판을 시작하면 그 판의 남은 횟수와 보드는 바뀌며, 모은 별과 단계 해금은 유지돼요.</p>':'');
     if(storedSession?.level===id)modalButton('이어서 놀기',resumeCampaign,true);
-    else modalButton(replacing?'이 단계 새 판 시작':'이 정원에서 놀기',()=>openGarden(id),true);
+    else modalButton(replacing?'이 단계 새 판 시작':'이 단계 도전',()=>openGarden(id),true);
     if(replacing)modalButton(storedSession.level+'단계 이어하기',resumeCampaign);
     modalButton('햇살밭 지도로',()=>showModal('map'));
   }
@@ -1852,28 +1770,11 @@
     }).join('')+'</div>';
     $('modal-content').querySelectorAll('.album-card').forEach(n=>n.addEventListener('click',()=>{audio.play('select');showModal('character',{type:Number(n.dataset.type)});}));
     const relations=document.createElement('button');relations.className='world-text-link';relations.innerHTML=icon('heart')+'여섯 친구, 열다섯 가지 사이 <span>→</span>';relations.addEventListener('click',()=>showModal('relations'));$('modal-content').appendChild(relations);
-    modalButton('정원으로 돌아가기',closeModal,true);
+    modalButton('게임으로 돌아가기',closeModal,true);
   }
-  function wardrobeMarkup(type){
-    const selected=LumiWardrobe.selected(profile,type),today=LumiWardrobe.today(),greeted=LumiWardrobe.normalize(profile.wardrobe,profile).greetings[type]===today;
-    const options=LumiWardrobe.catalog.filter(item=>item.type===type);
-    return '<section class="v2-wardrobe"><div class="v2-wardrobe-heading"><strong>우리만의 작은 소품</strong><span>'+LumiWardrobe.owned(profile,type).length+'/2</span></div><p>친밀도가 오르면 특별한 소품을 선물해요. 꾸미기는 점수에 영향을 주지 않아요.</p><div class="v2-wardrobe-options">'+options.map(item=>{
-      const locked=LumiWardrobe.tier(profile,type)<item.tier,active=selected?.id===item.id;
-      return '<button type="button" class="v2-wardrobe-item '+(active?'equipped':'')+'" data-wardrobe="'+item.id+'" aria-pressed="'+Boolean(active)+'" '+(locked?'disabled':'')+'>'+LumiWardrobe.illustration(item,'wardrobe-ui-'+(++uid))+'<strong>'+esc(item.name)+'</strong><small>'+(locked?'Lv.'+item.tier+'에 해금':active?'착용 중 · 해제':'착용하기')+'</small></button>';
-    }).join('')+'</div><button class="v2-greet" id="friend-greet">'+icon('heart')+(greeted?'한 번 더 인사하기':'오늘의 인사 건네기')+'</button><p id="friend-feedback" role="status" aria-live="polite">'+(greeted?'오늘 인사를 나눴어요.':'친구에게 먼저 손을 흔들어 봐요.')+'</p></section>';
-  }
-  function updateWardrobe(type,id){
-    if(sessionInterrupted||!sessionGuard.canWrite())return;
-    const current=LumiWardrobe.selected(profile,type),result=LumiWardrobe.equip(profile,type,current?.id===id?null:id);
-    if(!result.ok)return;
-    const previous=profile.wardrobe;profile.wardrobe=result.state;
-    if(!persist()){profile.wardrobe=previous;$('friend-feedback').textContent='저장하지 못했어요. 이전 모습은 그대로예요.';return;}
-    const offset=$('modal').scrollTop;
-    showModal('character',{type});$('modal').scrollTop=offset;
-    const next=$('modal-content').querySelector('[data-wardrobe="'+id+'"]');next?.focus({preventScroll:true});
-    $('friend-feedback').textContent=LumiWardrobe.selected(profile,type)?'새 소품을 착용했어요!':'소품을 다시 보관했어요.';
-    companionSignature='';sidebarSignature='';sidebars();updateCompanion();
-    if(screen!=='play')renderHome();audio.play('collect');
+  function characterGreetingMarkup(type){
+    const greeted=LumiWardrobe.normalize(profile.wardrobe,profile).greetings[type]===LumiWardrobe.today();
+    return '<section class="v2-character-greeting"><button class="v2-greet" id="friend-greet">'+icon('heart')+(greeted?'한 번 더 인사하기':'오늘의 인사 건네기')+'</button><p id="friend-feedback" role="status" aria-live="polite">'+(greeted?'오늘 인사를 나눴어요.':'친구에게 먼저 손을 흔들어 봐요.')+'</p></section>';
   }
   function greetFriend(type){
     if(sessionInterrupted||!sessionGuard.canWrite())return;
@@ -1893,20 +1794,19 @@
     $('modal').classList.add('character-modal');
     modalHeader(c.species+' · BATMUNGCHI',c.name,'happy',null);
     const signatureItem=LumiCultivation.ITEMS[type];
-    $('modal-content').innerHTML=characterLightMarkup(type)+'<section class="cult-signature"><strong>'+esc(signatureItem.name)+' · Lv.'+LumiRewards.bond(companionXp(type,false)).level+'</strong><p>'+esc(signatureItem.description)+' Lv.3과 Lv.5에서 범위가 넓어져요.</p><button data-cult-action="garden">정원에서 '+esc(c.name)+' 키우기 ›</button></section>'+wardrobeMarkup(type)+
+    $('modal-content').innerHTML=characterLightMarkup(type)+'<section class="cult-signature"><strong>'+esc(signatureItem.name)+' · Lv.'+LumiRewards.bond(companionXp(type,false)).level+'</strong><p>'+esc(signatureItem.description)+' Lv.3과 Lv.5에서 범위가 넓어져요.</p><button data-cult-action="garden">재배에서 '+esc(c.name)+' 아이템 키우기 ›</button></section>'+characterGreetingMarkup(type)+
       '<span class="character-tag" style="--friend-light:'+c.lightColor+'">'+esc(c.tagline)+'</span>'+
       '<p>'+esc(lore.personality)+'</p><div class="character-story">'+esc(lore.story)+'</div>'+
       '<div class="character-traits">'+c.signature.split(',').map(t=>'<span>'+esc(t.trim())+'</span>').join('')+'</div>'+
       '<dl class="character-heart"><div><dt>작은 꿈</dt><dd>'+esc(lore.want)+'</dd></div><div><dt>아직 서툰 것</dt><dd>'+esc(lore.flaw)+'</dd></div><div><dt>친구에게 주는 힘</dt><dd>'+esc(lore.gift)+'</dd></div></dl>'+
       '<button class="character-relationship" id="relationship-friend"><span>'+art(lore.relationship.with,'happy')+'</span><span><small>'+esc(LumiArt.names[lore.relationship.with])+'와의 이야기</small>'+esc(lore.relationship.text)+'</span></button>'+
       '<div class="bond-meter"><div class="bond-head"><strong>'+icon('heart')+(verified?'리그 ':'')+'Lv.'+bond.level+' '+bond.label+'</strong><span>'+fmt(total)+(bond.next===null?'':' / '+bond.next)+'</span></div><div class="bond-track"><span style="width:'+bond.progress*100+'%"></span></div></div>'+
-      '<p class="bond-description">'+(bond.next===null?'모든 응원 혜택이 열렸어요. 오래오래 함께해요!':'다음 선물까지 '+fmt(bond.next-total)+' XP · 팡빛 모으기 + 정원 클리어로 모아요.')+'</p>'+
+      '<p class="bond-description">'+(bond.next===null?'모든 응원 혜택이 열렸어요. 오래오래 함께해요!':'다음 선물까지 '+fmt(bond.next-total)+' XP · 팡빛 모으기 + 단계 클리어로 모아요.')+'</p>'+
       '<div class="perk-ladder">'+LumiRewards.BONDS.map((b,i)=>'<div class="perk-step '+(i<bond.level?'unlocked':'')+' '+(i===bond.level-1?'current':'')+'"><span class="perk-level">'+(i<bond.level?icon('check'):icon('lock'))+'Lv.'+(i+1)+'</span><div><strong>'+esc(b.perkLabel)+'</strong><p>'+esc(b.perkDescription)+'</p><small>'+(b.at?fmt(b.at)+' XP':'우리의 첫 만남')+'</small></div></div>').join('')+'</div>'+
-      '<p class="perk-note">친구 혜택은 정원을 시작할 때 정해져요. 플레이 중 친구를 바꾸거나 레벨이 오르면 다음 정원부터 새 혜택이 적용돼요.'+(game?.scoringVersion===4?' 이번 판 응원과 클리어 XP는 '+esc(LumiArt.names[game.buddy.type])+'에게 전해요.':'')+'</p>'+
+      '<p class="perk-note">캐릭터 혜택은 판을 시작할 때 정해져요. 플레이 중 친구를 바꾸거나 레벨이 오르면 다음 판부터 새 혜택이 적용돼요.'+(game?.scoringVersion===4?' 이번 판 응원과 클리어 XP는 '+esc(LumiArt.names[game.buddy.type])+'에게 전해요.':'')+'</p>'+
       '<p class="save-note">'+(verified?'리그 친밀도 '+fmt(total)+' XP · 기존 온라인 판의 검증된 클리어와 주간 선물로 모아요.':'친구 친밀도 '+fmt(total)+' XP · 퍼즐을 풀고 단계를 완성하면 자라요.')+(verified&&local>total?'<br>추억은 '+fmt(local)+' XP, Lv.'+memoryBond.level+'까지 그대로 열려 있어요.':'')+'</p>'+memoryMarkup(type,memoryBond);
     $('relationship-friend').addEventListener('click',()=>showModal('character',{type:lore.relationship.with}));
     $('character-pop').addEventListener('click',()=>playCharacterLight(type,$('character-pop')));
-    $('modal-content').querySelectorAll('[data-wardrobe]').forEach(b=>b.addEventListener('click',()=>updateWardrobe(type,b.dataset.wardrobe)));
     $('friend-greet').addEventListener('click',()=>greetFriend(type));
     const links=document.createElement('button');links.className='world-text-link';links.innerHTML=icon('heart')+esc(c.name)+'와 다섯 친구의 이야기 <span>→</span>';links.addEventListener('click',()=>showModal('relations',{type}));$('relationship-friend').after(links);
     modalButton(profile.selectedBuddy===type?'지금 함께하는 친구':'오늘은 '+c.name+'와 함께!',()=>{
@@ -1917,13 +1817,13 @@
   function moreModal() {
     modalHeader('MORE TO EXPLORE','햇살밭 더 둘러보기','happy',null);
     $('modal-content').innerHTML='<p>퍼즐에 집중할 수 있도록 부가 메뉴를 이곳에 모았어요.</p>';
-    for(const [label,type] of [['이야기','storybook'],['놀이 방법','help'],['햇살밭 복원','world'],['이번 약속','promise'],['환경 설정·계정 백업','settings']]) modalButton(label,()=>showModal(type));
+    for(const [label,type] of [['이야기','storybook'],['놀이 방법','help'],['이번 약속','promise'],['환경 설정·계정 백업','settings']]) modalButton(label,()=>showModal(type));
     modalButton('게임으로 돌아가기',closeModal,true);
   }
   function backupModal(mode) {
     const exporting=mode==='backup-export';
     modalHeader('ACCOUNT RECOVERY',exporting?'복구용 백업 만들기':'백업 파일에서 복원하기','idle',null);
-    $('modal-content').innerHTML='<p>'+(exporting?'진행 기록과 랭킹 계정을 암호화하여 이 기기에 파일로 저장해요.':'백업 당시의 정원 기록으로 현재 기기 데이터를 교체합니다. 온라인 랭킹은 백업 계정의 소유권을 서버에서 검증해요.')+'</p>'+
+    $('modal-content').innerHTML='<p>'+(exporting?'진행 기록과 랭킹 계정을 암호화하여 이 기기에 파일로 저장해요.':'백업 당시의 게임 기록으로 현재 기기 데이터를 교체합니다. 온라인 랭킹은 백업 계정의 소유권을 서버에서 검증해요.')+'</p>'+
       '<p class="save-note">암호는 12자 이상이며 서버로 전송되지 않습니다. 암호 또는 백업 파일을 잃으면 이 방법으로 복구할 수 없어요.</p>'+
       '<label class="backup-field">복구 암호<input id="backup-password" type="password" minlength="12" autocomplete="new-password" placeholder="12자 이상 입력"></label>'+
       (exporting?'<label class="backup-field">암호 다시 입력<input id="backup-confirm" type="password" minlength="12" autocomplete="new-password" placeholder="암호 확인"></label>':'<label class="backup-field">암호화 백업 파일<input id="backup-file" type="file" accept=".json,application/json"></label>')+
@@ -1972,7 +1872,7 @@
 
   $('v2-storage-retry').addEventListener('click',()=>{if(persist()){controls();toast('기기 기록을 저장했어요.');}});
   $('v2-home-back').addEventListener('click',goHome);
-  $('v2-nav').addEventListener('click',event=>{const button=event.target.closest('[data-v2-nav]');if(button)homeAct(button.dataset.v2Nav==='ranking'?'competition':button.dataset.v2Nav);});
+  $('v2-nav').addEventListener('click',event=>{const button=event.target.closest('[data-v2-nav]');if(button)homeAct(button.dataset.v2Nav);});
   $('hint-button').addEventListener('click',showHint);
   $('coach-dismiss').addEventListener('click',()=>dismissSpecialCoach(true));
   $('score-help').addEventListener('click',()=>showModal(mode==='duel'?'duel-rules':mode==='daily'?'daily-info':'score-info'));
@@ -1999,7 +1899,6 @@
   $('story-button').addEventListener('click',()=>showModal('storybook'));
   $('more-button').addEventListener('click',()=>showModal('more'));
   $('promise-button').addEventListener('click',()=>showModal('promise'));
-  $('side-world-button').addEventListener('click',()=>showModal('world'));
   $('attendance-button').addEventListener('click',()=>showModal('cult-attendance'));
   $('settings-button').addEventListener('click',()=>showModal('settings'));
   $('brand-button').addEventListener('click',goHome);
@@ -2028,22 +1927,24 @@
     }
   });
   document.addEventListener('visibilitychange',()=>{
+    onlineController?.setActive(!document.hidden&&nativeActive&&!sessionInterrupted);
     syncPlayClock();updateAttendance();if(document.hidden)persist();
     if(sessionInterrupted){fx.setPaused(true);audio.suspend(true);return;}
     fx.setPaused(document.hidden || Boolean(modalType && modalType!=='win'));
     audio.suspend(document.hidden || modalType==='pause');
     if(document.hidden){clearHints();LumiMobile.stopFeedback?.();}
   });
-  window.addEventListener('pagehide',()=>{nativeActive=false;syncPlayClock();persist();clearTimeout(playClockTimer);sessionGuard.release();});
+  window.addEventListener('pagehide',()=>{onlineController?.close();nativeActive=false;syncPlayClock();persist();clearTimeout(playClockTimer);sessionGuard.release();});
   window.addEventListener('lumi:back',event=>{
     if(sessionInterrupted)return;
     if(backupBusy||recoveryBusy||busy&&!turnInFlight){event.preventDefault();return;}
     if(modalType){event.preventDefault();closeModal();}
     else if(screen==='play'){event.preventDefault();showModal(mode==='duel'&&duel.finished?'duel-result':gameEnded()?(game.won?'win':'lose'):'pause');}
+    else if(screen==='online'){event.preventDefault();onlineController?.requestLeave();}
     else if(screen==='garden'){event.preventDefault();goHome();}
     else if(!persist())event.preventDefault();
   });
-  window.addEventListener('lumi:app-state',e=>{nativeActive=Boolean(e.detail.active);syncPlayClock();if(sessionInterrupted){fx.setPaused(true);audio.suspend(true);return;}persist();audio.suspend(!e.detail.active||modalType==='pause');fx.setPaused(!e.detail.active||Boolean(modalType&&modalType!=='win'));if(!e.detail.active){clearHints();LumiMobile.stopFeedback?.();}else{retryRankings();}});
+  window.addEventListener('lumi:app-state',e=>{nativeActive=Boolean(e.detail.active);onlineController?.setActive(nativeActive&&!document.hidden&&!sessionInterrupted);syncPlayClock();if(sessionInterrupted){fx.setPaused(true);audio.suspend(true);return;}persist();audio.suspend(!e.detail.active||modalType==='pause');fx.setPaused(!e.detail.active||Boolean(modalType&&modalType!=='win'));if(!e.detail.active){clearHints();LumiMobile.stopFeedback?.();}else{retryRankings();}});
   window.addEventListener('online',retryRankings);
   cultivationController=LumiCultivationController.create({profile,ranking,
     status:()=>({game,level,mode,screen,busy,rankRun,sessionInterrupted,modalType,ended:gameEnded()}),
@@ -2051,6 +1952,13 @@
     refresh:()=>{sidebars();updateCompanion();if(screen!=='play')renderHome();},controls,
     sound:name=>audio.play(name),selectedItem:()=>selectedItem,selectItem:selectCultivationItem,canUseItem:canUseCultivationItem,play:resumeCampaign,
     onSetup:async()=>{if(!profile.hasSeenTutorial&&!profile.stars.some(Boolean)&&(!initial.session||!rankRun&&untouchedCampaign()))await startGarden(1,null,{silent:true});setScreen('home');}
+  });
+  onlineController=LumiOnlineDuelUI.create({
+    container:$('online-screen'),request:(route,options)=>ranking.duelRequest(route,options),
+    identity:()=>ranking.getIdentity(),buddyType:()=>profile.selectedBuddy,
+    onExit:()=>setScreen('home',true,true),
+    onMainRanking:()=>{onlineController.close();setScreen('home',false,true);showModal('ranking');},
+    audio,feedback:kind=>LumiMobile.feedback(kind)
   });
   retryRankings();
   window.LumiEntry?.stage('screen');
@@ -2072,7 +1980,7 @@
   if(window.LumiEntryBootstrap){window.LumiEntryBootstrap.fail(startupMessage);return;}
   const notice=document.getElementById('session-notice');
   if(notice){
-    document.getElementById('session-title').textContent='정원을 다시 불러와 주세요';
+    document.getElementById('session-title').textContent='게임을 다시 불러와 주세요';
     document.getElementById('session-description').textContent='게임을 시작하는 중 연결이나 화면 준비를 마치지 못했어요. 저장된 기록을 다시 확인할게요.';
     document.querySelector('.app-shell').inert=true;
     document.getElementById('modal-backdrop').inert=true;

@@ -5,10 +5,10 @@
   const $=id=>document.getElementById(id);
   const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const icon=name=>'<svg class="icon" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
-  const messages={NEEDS_SETUP:'먼저 닉네임과 함께할 친구를 정해 주세요.',NO_FERTILIZER:'비료가 부족해요. 퍼즐 한 판을 완성하면 비료 10개를 받아요.',NO_SEED:'이 친구의 씨앗이 아직 없어요. 퍼즐을 완성해 새 씨앗을 만나세요.',PLOT_LOCKED:'퍼즐을 더 완성하면 이 밭도 열려요.',PLOT_OCCUPIED:'먼저 이 친구를 보관하면 새 씨앗을 심을 수 있어요.',EMPTY_PLOT:'씨앗을 심을 밭을 골라 주세요.',HARVEST_READY:'친구가 준비한 선물을 먼저 받아 주세요.',NOT_READY:'비료를 주면 친구가 자라요.',NO_ITEM:'아직 이 아이템이 없어요. 정원에서 친구를 키워 보세요.',ALREADY_CLAIMED:'오늘 출석 선물은 이미 받았어요.',CLOCK_ROLLBACK:'기기의 날짜를 확인해 주세요. 마지막 출석일 이후에 다시 받을 수 있어요.',DATE_ROLLBACK:'기기의 날짜를 확인해 주세요. 마지막 출석일 이후에 다시 받을 수 있어요.',INVENTORY_FULL:'보관함이 가득 찼어요. 모아 둔 아이템을 먼저 사용해 주세요.',STORAGE_FULL:'친구 보관함이 가득 찼어요.',INVALID_DAY:'기기의 날짜를 확인해 주세요.',ALREADY_SETUP:'친구를 고른 기록이 있어요.'};
+  const messages={NEEDS_SETUP:'먼저 닉네임과 함께할 친구를 정해 주세요.',NO_FERTILIZER:'비료가 부족해요. 퍼즐 한 판을 완성하면 비료 10개를 받아요.',NO_SEED:'이 친구의 씨앗이 아직 없어요. 퍼즐을 완성해 새 씨앗을 만나세요.',PLOT_LOCKED:'퍼즐을 더 완성하면 이 밭도 열려요.',PLOT_OCCUPIED:'먼저 이 친구를 보관하면 새 씨앗을 심을 수 있어요.',EMPTY_PLOT:'씨앗을 심을 밭을 골라 주세요.',HARVEST_READY:'친구가 준비한 선물을 먼저 받아 주세요.',NOT_READY:'비료를 주면 친구가 자라요.',NO_ITEM:'아직 이 아이템이 없어요. 아이템 재배에서 캐릭터를 키워 보세요.',ALREADY_CLAIMED:'오늘 출석 선물은 이미 받았어요.',CLOCK_ROLLBACK:'기기의 날짜를 확인해 주세요. 마지막 출석일 이후에 다시 받을 수 있어요.',DATE_ROLLBACK:'기기의 날짜를 확인해 주세요. 마지막 출석일 이후에 다시 받을 수 있어요.',INVENTORY_FULL:'보관함이 가득 찼어요. 모아 둔 아이템을 먼저 사용해 주세요.',STORAGE_FULL:'친구 보관함이 가득 찼어요.',INVALID_DAY:'기기의 날짜를 확인해 주세요.',ALREADY_SETUP:'친구를 고른 기록이 있어요.'};
   function create(ctx){
     const p=ctx.profile;
-    let selectedPlot=0,selectedType=p.selectedBuddy,feedback='',formBusy=false,formError='',nickname=ctx.ranking.getIdentity()?.nickname||'';
+    let selectedPlot=0,selectedType=p.selectedBuddy,feedback='',formBusy=false,formError='',nickname=ctx.ranking.getIdentity()?.nickname||ctx.ranking.getPendingRegistration?.()?.nickname||'';
     let renderedBar=null,barMarkup=null;
     const today=()=>C.dayKey(Date.now());
     const state=()=>p.cultivation;
@@ -36,7 +36,7 @@
       const s=ctx.status();
       $('modal').classList.add('cult-modal');
       if(type==='cult-profile'){
-        ctx.header('WELCOME TO VEGGIE PANG',state().initialized?'나와 함께할 친구':'햇살밭에서 만나요','happy',null);
+        ctx.header('WELCOME TO VEGGIE PANG',state().initialized?'함께할 캐릭터':'닉네임과 캐릭터 선택','happy',null);
         $('modal-content').innerHTML=V.profile(state(),{...context(),nickname,selectedType,busy:formBusy,error:formError,registered:Boolean(ctx.ranking.getIdentity())});
         $('modal-close').hidden=!state().initialized;
         $('modal-close').disabled=formBusy;
@@ -49,7 +49,7 @@
         const usable=s.screen==='play'&&s.mode==='campaign'&&(!s.rankRun||s.rankRun.gameplay==='campaign-v2')&&s.game&&!s.game.won&&!s.game.over;
         $('modal-content').innerHTML=V.inventory(state(),{...context(),activeItem:ctx.selectedItem(),trapTools:usable?s.game.trapTools||0:0,disabled:!usable,playable:usable})+pendingMarkup();
         if(!usable)$('modal-content').insertAdjacentHTML('beforeend','<p class="cult-note">'+(s.rankRun&&s.rankRun.gameplay!=='campaign-v2'?'리그에서는 정해진 기본 도구로 도전해요. 수확 아이템은 모험에서 사용할 수 있어요.':s.mode==='daily'?'일일 도전은 모두 같은 조건으로 진행해요. 모험에서 수확 아이템을 사용해 보세요.':'모험을 시작한 뒤 가방에서 아이템을 고르고 사용할 칸을 눌러 주세요.')+'</p>');
-        ctx.button('정원에서 아이템 키우기',()=>{ctx.close();ctx.navigate('garden');});
+        ctx.button('아이템 재배',()=>{ctx.close();ctx.navigate('garden');});
         ctx.button('돌아가기',ctx.close);
       }
     }
@@ -158,8 +158,8 @@
       else if(action==='attendance')ctx.show('cult-attendance');
       else if(action==='inventory')ctx.show('cult-items');
       else if(action==='ranking'&&state().initialized&&ctx.status().modalType==='cult-profile')ctx.show('ranking');
-      else if(action==='profile'){nickname=ctx.ranking.getIdentity()?.nickname||'';selectedType=p.selectedBuddy;formError='';ctx.show('cult-profile');}
-      else if(action==='garden'||action==='decorations'||action==='home'){if(ctx.status().modalType)ctx.close();ctx.navigate(action);}
+      else if(action==='profile'){nickname=ctx.ranking.getIdentity()?.nickname||ctx.ranking.getPendingRegistration?.()?.nickname||'';selectedType=p.selectedBuddy;formError='';ctx.show('cult-profile');}
+      else if(action==='garden'||action==='home'){if(ctx.status().modalType)ctx.close();ctx.navigate(action);}
       else if(action==='play'){if(ctx.status().modalType)ctx.close();ctx.play();}
       else if(action==='competition')ctx.show('competition');
     }
@@ -189,7 +189,7 @@
     return {renderGarden,decorateHome,renderModal,renderBar,dispatch,finishProfile,
       lockClose:()=>formBusy||ctx.status().modalType==='cult-profile'&&!state().initialized,
       needsSetup:()=>!state().initialized,
-      rewardMarkup:reward=>reward?'<section class="cult-clear-reward"><span>'+icon('leaf')+'</span><div><strong>비료 +'+reward.fertilizer+' · '+esc(C.CHARACTERS[reward.seedType].name)+' 씨앗 +1</strong><p>'+ (reward.firstClear?'첫 클리어 비료 5개를 더 받았어요.':'')+'정원에서 친구를 키우고 아이템을 받아요.</p></div><button data-cult-action="garden">심으러 가기 ›</button></section>':''};
+      rewardMarkup:reward=>reward?'<section class="cult-clear-reward"><span>'+icon('leaf')+'</span><div><strong>비료 +'+reward.fertilizer+' · '+esc(C.CHARACTERS[reward.seedType].name)+' 씨앗 +1</strong><p>'+ (reward.firstClear?'첫 클리어 비료 5개를 더 받았어요.':'')+'재배에서 캐릭터를 키우고 아이템을 받아요.</p></div><button data-cult-action="garden">심으러 가기 ›</button></section>':''};
   }
   root.LumiCultivationController=Object.freeze({create});
 })(typeof globalThis!=='undefined'?globalThis:this);

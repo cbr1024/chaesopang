@@ -3,6 +3,7 @@
   'use strict';
   const IDENTITY_KEY = 'lumi.ranking.identity.v1';
   const STATE_KEY = 'lumi.ranking.journal.v1';
+  const REGISTRATION_KEY = 'lumi.ranking.registration.v1';
   const ARCHIVE_PREFIX = 'lumi.ranking.archived-account.v1.';
   const validIdentity = value => value && /^[A-Za-z0-9_-]{43}$/.test(value.token || '') && typeof value.player?.id === 'string';
   const rewards = typeof module === 'object' && module.exports ? require('./rewards.js') : root.LumiRewards;
@@ -66,8 +67,10 @@
       this._CampaignGame = options.CampaignGame || root.LumiEngineV2?.Game || (typeof module === 'object' && module.exports ? require('./engine-v2.js').Game : null);
       this._Fun = options.Fun || root.LumiFun || (typeof module === 'object' && module.exports ? require('./fun-loop.js') : null);
       this._fetch = options.fetch || root.fetch?.bind(root);
+      this._crypto = options.crypto || root.crypto || (typeof module === 'object' && module.exports ? require('node:crypto').webcrypto : null);
       this.ruleset = options.ruleset ?? root.LumiConfig?.ruleset ?? null;
       this.campaignRuleset = options.campaignRuleset ?? root.LumiConfig?.campaignRuleset ?? null;
+      this.duelRuleset = options.duelRuleset ?? root.LumiConfig?.duelRuleset ?? null;
       this._writeGuard = options.writeGuard || null;
       this._baselines = new Map();
       this._conflicted = false;
@@ -93,12 +96,96 @@
       this._flushing = null;
       this._startGeneration = 0;
       this._reconnecting = null;
+      this._registration = this._loadRegistration();
     }
 
     get storageAvailable() { return this._storageAvailable; }
     get pendingCount() { return this._state.pending.length + (this._state.current?.completed ? 1 : 0); }
     get configured() { return !!this.baseUrl; }
     getIdentity() { return this._identity ? clone(this._identity.player) : null; }
+    getPendingRegistration() {
+      const p=this._registration;
+      if(!p || p.purpose==='initial' && this._identity || p.purpose==='reconnect' && p.fromPlayerId!==this._identity?.player.id)return null;
+      return {nickname:p.nickname,purpose:p.purpose,fromPlayerId:p.fromPlayerId};
+    }
+
+    _loadRegistration() {
+      let raw;
+      try {
+        if(!this._storage)throw Error('Storage unavailable');
+        raw=this._storage.getItem(REGISTRATION_KEY);this._baselines.set(REGISTRATION_KEY,raw??null);
+        if(raw==null||raw==='null')return null;
+        const p=JSON.parse(raw);
+        if(record(p)&&p.version!==1){this._protectStored(REGISTRATION_KEY,raw,'unsupported');return null;}
+        if(raw.length>2048||!exact(p,['version','purpose','fromPlayerId','nickname','token'])||
+          p.version!==1||!['initial','reconnect'].includes(p.purpose)||
+          (p.purpose==='initial'?p.fromPlayerId!==null:typeof p.fromPlayerId!=='string'||!p.fromPlayerId)||
+          typeof p.nickname!=='string'||!p.nickname||p.nickname.length>128||!/^[A-Za-z0-9_-]{43}$/.test(p.token)) {
+          this._protectStored(REGISTRATION_KEY,raw);return null;
+        }
+        return p;
+      }catch{
+        if(typeof raw==='string'){this._protectStored(REGISTRATION_KEY,raw);return null;}
+        this._storageAvailable=false;
+        this._storageRecovery.push({key:REGISTRATION_KEY,kind:'unavailable',blocked:true,preserved:false,archiveKey:null});
+        return null;
+      }
+    }
+
+    _prepareRegistration(nickname,purpose='initial',fromPlayerId=null) {
+      this._assertWritable();
+      const existing=this._registration;
+      if(existing){
+        if(existing.purpose!==purpose||existing.fromPlayerId!==fromPlayerId)
+          throw new RankingError('REGISTRATION_CONTEXT_CHANGED','다른 계정의 미완료 등록 기록을 보호하고 있어요. 원래 계정에서 등록을 마쳐 주세요.',409);
+        if(existing.nickname!==nickname)
+          throw new RankingError('REGISTRATION_PENDING','아직 등록 결과를 확인 중이에요. 먼저 “'+existing.nickname+'” 이름으로 다시 시도해 주세요.',409);
+        return existing;
+      }
+      if(!this._crypto?.getRandomValues)throw new RankingError('SECURE_RANDOM_UNAVAILABLE','안전한 계정 정보를 만들 수 없어요. 최신 브라우저에서 다시 열어 주세요.',503);
+      const bytes=this._crypto.getRandomValues(new Uint8Array(32)),alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+      let bits=0,value=0,token='';
+      for(const byte of bytes){value=(value<<8)|byte;bits+=8;while(bits>=6){bits-=6;token+=alphabet[(value>>>bits)&63];}}
+      if(bits)token+=alphabet[(value<<(6-bits))&63];
+      const pending={version:1,purpose,fromPlayerId,nickname,token},serialized=JSON.stringify(pending);
+      try {
+        if(!this._storage)throw Error('No storage');
+        this._storage.setItem(REGISTRATION_KEY,serialized);
+        if(this._storage.getItem(REGISTRATION_KEY)!==serialized)throw Error('Registration proof not durable');
+        this._baselines.set(REGISTRATION_KEY,serialized);this._registration=pending;
+      }catch{
+        this._storageAvailable=false;
+        throw new RankingError('STORAGE_UNAVAILABLE','닉네임을 등록하기 전에 기기 저장 공간을 확인해 주세요. 아직 서버에 등록하지 않았어요.',507);
+      }
+      return pending;
+    }
+
+    _clearRegistration(pending) {
+      if(!pending||this._registration?.token!==pending.token)return;
+      try {
+        this._assertWritable();
+        if(typeof this._storage.removeItem==='function')this._storage.removeItem(REGISTRATION_KEY);
+        else this._storage.setItem(REGISTRATION_KEY,'null');
+        const raw=this._storage.getItem(REGISTRATION_KEY);
+        if(raw!==null&&raw!=='null')return;
+        this._baselines.set(REGISTRATION_KEY,raw??null);this._registration=null;
+      }catch{ /* The durable proof may safely remain for an idempotent retry. */ }
+    }
+
+    async _registerDurably(nickname,{purpose='initial',fromPlayerId=null,requestOptions={}}={}) {
+      nickname=String(nickname).normalize('NFKC').trim().replace(/ +/g,' ');
+      const pending=this._prepareRegistration(nickname,purpose,fromPlayerId);
+      try {
+        const value=await this._request('/register',{...requestOptions,method:'POST',auth:false,
+          data:{nickname:pending.nickname,registrationToken:pending.token}});
+        if(!validIdentity(value)||value.token!==pending.token)
+          throw new RankingError('INVALID_RESPONSE','등록한 계정 정보를 확인하지 못했어요. 같은 이름으로 다시 연결해 주세요.');
+        return {value,pending};
+      }catch(error){
+        if(['NICKNAME_TAKEN','INVALID_NICKNAME'].includes(error.code))this._clearRegistration(pending);
+        throw error;
+      }
+    }
     getCurrentRun() { return this._state.current ? clone(this._state.current.run) : null; }
     getRejectedRecords() { return clone(this._state.rejected); }
     getRecoveryState() {
@@ -114,7 +201,7 @@
       const blocked = records.find(value => value.blocked);
       return { blocked: Boolean(blocked), kind: (blocked || records[0])?.kind || null,
         preserved: records.length > 0 && records.every(value => value.preserved), records,
-        notice: !blocked && records.length ? '읽지 못한 랭킹 기록은 복구용으로 보관했어요. 정원 기록은 그대로 유지돼요. 보관한 백업 파일이 있다면 설정에서 복원해 주세요.' : null };
+        notice: !blocked && records.length ? '읽지 못한 랭킹 기록은 복구용으로 보관했어요. 게임 기록은 그대로 유지돼요. 보관한 백업 파일이 있다면 설정에서 복원해 주세요.' : null };
     }
 
     _protectStored(key, raw, kind = 'corrupt') {
@@ -255,7 +342,7 @@
       try { restorePending = this._storage.getItem('lumi.backup.transaction.v1'); }
       catch { this._storageAvailable = false; throw new RankingError('STORAGE_UNAVAILABLE', '기기 기록을 확인하지 못했어요. 저장 공간과 권한을 확인해 주세요.', 507); }
       if (restorePending !== null) throw this._conflict('RESTORE_PENDING');
-      for (const key of [IDENTITY_KEY, STATE_KEY]) {
+      for (const key of [IDENTITY_KEY, STATE_KEY, REGISTRATION_KEY]) {
         let actual;
         try { actual = this._storage.getItem(key) ?? null; }
         catch { this._storageAvailable = false; throw new RankingError('STORAGE_UNAVAILABLE', '기기 기록을 확인하지 못했어요. 다시 불러온 뒤 시도해 주세요.', 507); }
@@ -331,7 +418,7 @@
         if (requestPlayerId && this._state.authError?.playerId === requestPlayerId) { this._state.authError = null; this._save(); }
         return value;
       } catch (error) {
-        const failure = error instanceof RankingError ? error : new RankingError(controller.signal.aborted ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR', '연결이 원활하지 않아요. 기록을 보관하고 다시 시도할게요.');
+        const failure = error instanceof RankingError ? error : new RankingError(controller.signal.aborted ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR', route.startsWith('/duels')?'대결 서버 응답을 확인하지 못했어요. 다시 연결해 같은 대결 상태를 확인해 주세요.':'연결이 원활하지 않아요. 기록을 보관하고 다시 시도할게요.');
         // Keep support diagnostics useful without logging credentials, payloads,
         // player IDs, query strings or a server-provided error message.
         root.console?.warn?.('[베지팡 랭킹]', JSON.stringify({ route: route.split('?')[0], code: failure.code,
@@ -342,20 +429,30 @@
       }
     }
 
+    async duelRequest(route, options = {}) {
+      if (typeof route !== 'string' || !/^\/duels(?:\/[A-Za-z0-9_-]+)*(?:\?[A-Za-z0-9_=&%-]*)?$/.test(route)) throw new RankingError('INVALID_ROUTE', '대결 요청을 확인할 수 없어요.', 400);
+      if (!this.getIdentity()) throw new RankingError('AUTH_REQUIRED', '닉네임을 등록한 뒤 대결할 수 있어요.', 401);
+      if (!this.duelRuleset) throw new RankingError('RULESET_CHANGED', '온라인 대결 파일을 다시 불러와 주세요.', 409);
+      const data = options.data === undefined ? undefined : { ...options.data, ruleset: this.duelRuleset };
+      const value = await this._request(route, { ...options, ...(data === undefined ? {} : {data}), auth: true });
+      if (value?.ruleset !== this.duelRuleset) throw new RankingError('RULESET_CHANGED', '온라인 대결 규칙이 바뀌었어요. 새로고침 후 같은 대결로 돌아와 주세요.', 409);
+      return value;
+    }
+
     async register(name, requestOptions = {}) {
       this._assertWritable();
       if (this._identity) {
         if (name && name !== this._identity.player.nickname) return this.setNickname(name);
         if (!this._storageAvailable && !this._save()) throw new RankingError('STORAGE_UNAVAILABLE', '등록한 닉네임을 기기에 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요.', 507);
+        if(this._registration?.token===this._identity.token)this._clearRegistration(this._registration);
         return this.getIdentity();
       }
       if (typeof name !== 'string' || !name.trim()) throw new RankingError('AUTH_REQUIRED', '랭킹에 참여하려면 닉네임을 등록해 주세요.', 401);
       if (!this._registering) this._registering = (async () => {
-        const value = await this._request('/register', { ...requestOptions, method: 'POST', auth: false,
-          data: { nickname: name } });
-        if (!/^[A-Za-z0-9_-]{43}$/.test(value.token || '') || !value.player?.id) throw new RankingError('INVALID_RESPONSE', '랭킹 계정을 만들지 못했어요.');
+        const {value,pending}=await this._registerDurably(name,{requestOptions});
         this._identity = { token: value.token, player: value.player };
-        if (!this._save()) throw new RankingError('STORAGE_UNAVAILABLE', '닉네임은 등록됐지만 기기에 저장하지 못했어요. 이 화면에서 저장 공간을 확인한 뒤 다시 눌러 주세요.', 507);
+        if (!this._save()) throw new RankingError('STORAGE_UNAVAILABLE', '닉네임 등록 정보를 보관했어요. 기기 저장 공간을 확인한 뒤 같은 이름으로 다시 눌러 주세요.', 507);
+        this._clearRegistration(pending);
         return this.getIdentity();
       })().finally(() => { this._registering = null; });
       return this._registering;
@@ -391,7 +488,7 @@
 
     async startRun(level, options = {}) {
       this._assertWritable();
-      if (!Number.isInteger(level) || level < 1) throw new RankingError('INVALID_LEVEL', '정원 번호를 확인해 주세요.', 400);
+      if (!Number.isInteger(level) || level < 1) throw new RankingError('INVALID_LEVEL', '단계 번호를 확인해 주세요.', 400);
       const buddyType = options.buddyType === undefined ? 0 : options.buddyType;
       if (!Number.isInteger(buddyType) || buddyType < 0 || buddyType > 5) throw new RankingError('INVALID_BUDDY', '함께할 친구를 확인해 주세요.', 400);
       const current = options.gameplay === CAMPAIGN;
@@ -411,7 +508,7 @@
       const expectedRuleset = current ? this.campaignRuleset : this.ruleset;
       if (current && (!campaignRun(run) || !validLoadout(run.options.loadout) || run.levelRevision !== CAMPAIGN_REVISION)) throw new RankingError('INVALID_RESPONSE', '메인게임 규칙을 확인하지 못했어요.');
       if (expectedRuleset && run.ruleset !== expectedRuleset) throw new RankingError('RULESET_CHANGED', '앱과 서버의 퍼즐 규칙이 달라 연습 모드로 플레이해요. 최신 버전으로 다시 열어 주세요.', 409);
-      if (!current && root.LumiLevels?.revision && run.levelRevision !== root.LumiLevels.revision) throw new RankingError('RULESET_CHANGED', '앱과 서버의 정원 버전이 달라 연습 모드로 플레이해요.', 409);
+      if (!current && root.LumiLevels?.revision && run.levelRevision !== root.LumiLevels.revision) throw new RankingError('RULESET_CHANGED', '앱과 서버의 게임 버전이 달라 연습 모드로 플레이해요.', 409);
       if (run.options.scoringVersion !== rewards.SCORING_VERSION) throw new RankingError('RULESET_CHANGED', '앱과 서버의 점수 규칙이 달라 연습 모드로 플레이해요.', 409);
       if (current) run.version = 2;
       let checkpoint = null;
@@ -613,7 +710,7 @@
       this._startGeneration++; this._accountGeneration++;
       this._reconnecting = (async () => {
         const oldPlayerId = this._identity.player.id;
-        const value = await this._request('/register', { method: 'POST', auth: false, data: { nickname: newName } });
+        const {value,pending}=await this._registerDurably(newName,{purpose:'reconnect',fromPlayerId:oldPlayerId});
         if (!validIdentity({ token: value.token, player: value.player })) throw new RankingError('INVALID_RESPONSE', '새 리그 계정을 확인하지 못했어요.');
         this._assertWritable();
         if (this._identity.player.id !== oldPlayerId) throw new RankingError('ACCOUNT_CHANGED', '계정이 바뀌어 연결을 다시 확인해 주세요.', 409);
@@ -633,7 +730,7 @@
           throw new RankingError('STORAGE_UNAVAILABLE', '기존 계정 기록을 안전하게 보관하지 못해 계정을 바꾸지 않았어요. 저장 공간을 확인해 주세요.');
         }
         this._identity = identity; this._state = next; this._storageAvailable = true;
-        this._save();
+        this._save();this._clearRegistration(pending);
         return { player: this.getIdentity(), archivedPlayerId: oldPlayerId, archivedCount };
       })().finally(() => { this._reconnecting = null; });
       return this._reconnecting;
