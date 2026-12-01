@@ -4,5 +4,6 @@
 window.LumiConfig = Object.freeze({
   "rankingApiBase": "https://isgjrnpwivhpttfjnrri.supabase.co/functions/v1/chaesopang-ranking",
   "rankingTimeout": 6000,
-  "ruleset": "lumi-f77b38bcf45aad26a7dc69b4"
+  "ruleset": "lumi-f77b38bcf45aad26a7dc69b4",
+  "campaignRuleset": "lumi-938a24807368aa4bbfe505e9"
 });

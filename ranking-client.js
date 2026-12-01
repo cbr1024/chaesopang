@@ -6,6 +6,23 @@
   const ARCHIVE_PREFIX = 'lumi.ranking.archived-account.v1.';
   const validIdentity = value => value && /^[A-Za-z0-9_-]{43}$/.test(value.token || '') && typeof value.player?.id === 'string';
   const rewards = typeof module === 'object' && module.exports ? require('./rewards.js') : root.LumiRewards;
+  const CAMPAIGN = 'campaign-v2', CAMPAIGN_REVISION = 'campaign-current-2', MAX_CAMPAIGN_ACTIONS = 1024;
+  const ITEM_IDS = ['leaf','drill','prism','bomb','boomerang','hammer'];
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const integer = (value,min,max) => Number.isSafeInteger(value) && value >= min && value <= max;
+  const exact = (value,keys) => record(value) && Object.keys(value).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(value,key));
+  const inventoryLimit = () => (typeof module === 'object' && module.exports ? require('./cultivation.js') : root.LumiCultivation)?.LIMITS.items || 100000;
+  const validInventory = value => exact(value,['itemLevels','items']) && exact(value.itemLevels,ITEM_IDS) && exact(value.items,ITEM_IDS) &&
+    ITEM_IDS.every(id => integer(value.itemLevels[id],1,5) && integer(value.items[id],0,inventoryLimit()));
+  const validLoadout = value => exact(value,['buddyTier','itemLevels','items']) && integer(value.buddyTier,1,5) && validInventory({itemLevels:value.itemLevels,items:value.items});
+  const campaignRun = run => run?.gameplay === CAMPAIGN || run?.options?.gameplay === CAMPAIGN;
+  const point = value => exact(value,['r','c']) && integer(value.r,0,5) && integer(value.c,0,5);
+  const validAction = (value,current = false) => record(value) && (
+    value.kind === 'swap' && exact(value,['kind','from','to']) && point(value.from) && point(value.to) ||
+    value.kind === 'shuffle' && exact(value,['kind']) ||
+    value.kind === 'blast' && exact(value,['kind','position']) && point(value.position) ||
+    current && value.kind === 'loadout' && exact(value,['kind','loadout']) && validInventory(value.loadout) ||
+    current && value.kind === 'item' && exact(value,['kind','itemId','itemLevel','position']) && [...ITEM_IDS,'trap-tool'].includes(value.itemId) && integer(value.itemLevel,1,5) && point(value.position));
   const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const stable = value => {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -46,8 +63,11 @@
       this.baseUrl = apiBase(options.baseUrl ?? root.LumiConfig?.rankingApiBase ?? '');
       this.timeoutMs = Math.max(250, Number(options.timeoutMs || root.LumiConfig?.rankingTimeout || 1800));
       this._Game = options.Game || root.LumiEngine?.Game;
+      this._CampaignGame = options.CampaignGame || root.LumiEngineV2?.Game || (typeof module === 'object' && module.exports ? require('./engine-v2.js').Game : null);
+      this._Fun = options.Fun || root.LumiFun || (typeof module === 'object' && module.exports ? require('./fun-loop.js') : null);
       this._fetch = options.fetch || root.fetch?.bind(root);
       this.ruleset = options.ruleset ?? root.LumiConfig?.ruleset ?? null;
+      this.campaignRuleset = options.campaignRuleset ?? root.LumiConfig?.campaignRuleset ?? null;
       this._writeGuard = options.writeGuard || null;
       this._baselines = new Map();
       this._conflicted = false;
@@ -138,7 +158,7 @@
         if (object && parsed.version !== undefined && parsed.version !== 1) {
           this._protectStored(key, raw, 'unsupported'); return fallback;
         }
-        const valid = raw.length <= 1024 * 1024 && (key === IDENTITY_KEY ? validIdentity(parsed)
+        const valid = raw.length <= 12 * 1024 * 1024 && (key === IDENTITY_KEY ? validIdentity(parsed)
           : object && parsed.version === 1 && Array.isArray(parsed.pending) && parsed.pending.length <= 20);
         if (!valid) { this._protectStored(key, raw); return fallback; }
         if (key === STATE_KEY) {
@@ -146,24 +166,22 @@
           const integer = (value, min = 0, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= min && value <= max;
           const exactKeys = (value, keys) => record(value) && Object.keys(value).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
           const point = value => exactKeys(value, ['r', 'c']) && integer(value.r, 0, 5) && integer(value.c, 0, 5);
-          const action = value => record(value) && (value.kind === 'shuffle' && exactKeys(value, ['kind']) ||
-            value.kind === 'swap' && exactKeys(value, ['kind', 'from', 'to']) && point(value.from) && point(value.to) ||
-            value.kind === 'blast' && exactKeys(value, ['kind', 'position']) && point(value.position));
           const newer = value => Number.isSafeInteger(value) && value > 1;
           const futureEntry = value => {
             if (!record(value)) return false;
-            if (newer(value.version) || newer(value.run?.version) ||
+            if (newer(value.version) || integer(value.run?.version, campaignRun(value.run) ? 3 : 2) || value.run?.gameplay && !['legacy',CAMPAIGN].includes(value.run.gameplay) ||
                 integer(value.run?.options?.scoringVersion, rewards.SCORING_VERSION + 1)) return true;
             if (typeof value.checkpoint !== 'string') return false;
-            try { const saved = JSON.parse(value.checkpoint); return integer(saved?.version, 4) || integer(saved?.scoringVersion, rewards.SCORING_VERSION + 1); }
+            try { const saved = JSON.parse(value.checkpoint); return integer(saved?.version, campaignRun(value.run) ? 5 : 4) || integer(saved?.scoringVersion, rewards.SCORING_VERSION + 1); }
             catch { return false; }
           };
           let unsupported = newer(parsed.identity?.version) || [parsed.current, ...parsed.pending].some(futureEntry);
           const entry = value => {
             if (!record(value) || !record(value.run) || typeof value.run.runId !== 'string' || !value.run.runId.length ||
-                !Array.isArray(value.actions) || value.actions.length > 128 || !value.actions.every(action) ||
+                !Array.isArray(value.actions) || value.actions.length > (campaignRun(value.run) ? MAX_CAMPAIGN_ACTIONS : 128) || !value.actions.every(action => validAction(action,campaignRun(value.run))) ||
                 value.completed !== undefined && typeof value.completed !== 'boolean') return false;
             const run = value.run;
+            if (campaignRun(run) && (!validLoadout(run.options?.loadout) || run.options.gameplay !== CAMPAIGN)) return false;
             if (record(run.options) && integer(run.options.scoringVersion, rewards.SCORING_VERSION + 1)) unsupported = true;
             if (run.level !== undefined && !integer(run.level, 1) ||
                 run.options !== undefined && !record(run.options) ||
@@ -176,13 +194,13 @@
               let checkpoint;
               try { checkpoint = JSON.parse(value.checkpoint); } catch { return false; }
               if (!record(checkpoint)) return false;
-              if (integer(checkpoint.version, 4) || integer(checkpoint.scoringVersion, rewards.SCORING_VERSION + 1)) {
+              if (integer(checkpoint.version, campaignRun(run) ? 5 : 4) || integer(checkpoint.scoringVersion, rewards.SCORING_VERSION + 1)) {
                 unsupported = true; return false;
               }
-              const Game = this._Game || (typeof module === 'object' && module.exports ? require('./engine.js').Game : null);
+              const Game = campaignRun(run) ? this._CampaignGame : this._Game || (typeof module === 'object' && module.exports ? require('./engine.js').Game : null);
               try {
                 if (Game) Game.fromState(checkpoint);
-                else if (![2, 3].includes(checkpoint.version)) return false;
+                else if (!(campaignRun(run) ? [4] : [2, 3]).includes(checkpoint.version)) return false;
               } catch { return false; }
             }
             return true;
@@ -251,6 +269,11 @@
         this._assertWritable();
         if (!this._storage) throw new Error('No storage');
         this._state.identity = clone(this._identity);
+        // Prior web releases already protect unknown run versions. Mark only
+        // V2 records so an old cached app cannot submit/delete their new traces.
+        for (const entry of [this._state.current, ...this._state.pending]) {
+          if (campaignRun(entry?.run) && (entry.run.version === undefined || entry.run.version === 1)) entry.run.version = 2;
+        }
         const serialized = JSON.stringify(this._state);
         this._storage.setItem(STATE_KEY, serialized);
         this._baselines.set(STATE_KEY, serialized);
@@ -340,9 +363,19 @@
 
     async health() { return this._request('/health', { auth: false }); }
 
-    async getProfile() {
+    _validateGameplayResponse(value, gameplay) {
+      // A previous server may ignore unknown query parameters and return a
+      // successful legacy board. Never let it masquerade as the V2 ranking.
+      if (gameplay === CAMPAIGN && (!this.campaignRuleset || value?.gameplay !== CAMPAIGN || value?.ruleset !== this.campaignRuleset)) {
+        throw new RankingError('RULESET_CHANGED', '앱과 서버의 메인게임 랭킹 규칙이 달라 기록을 불러오지 못했어요. 최신 버전으로 다시 열어 주세요.', 409);
+      }
+      return value;
+    }
+
+    async getProfile({ gameplay } = {}) {
       await this.register();
-      const value = await this._request('/me');
+      const query = gameplay ? '?' + new URLSearchParams({gameplay}).toString() : '';
+      const value = this._validateGameplayResponse(await this._request('/me' + query), gameplay);
       if (value.player?.id === this._identity?.player.id) { this._identity.player = value.player; this._save(IDENTITY_KEY, this._identity); }
       return value;
     }
@@ -361,6 +394,9 @@
       if (!Number.isInteger(level) || level < 1) throw new RankingError('INVALID_LEVEL', '정원 번호를 확인해 주세요.', 400);
       const buddyType = options.buddyType === undefined ? 0 : options.buddyType;
       if (!Number.isInteger(buddyType) || buddyType < 0 || buddyType > 5) throw new RankingError('INVALID_BUDDY', '함께할 친구를 확인해 주세요.', 400);
+      const current = options.gameplay === CAMPAIGN;
+      if (options.gameplay && !['legacy', CAMPAIGN].includes(options.gameplay)) throw new RankingError('INVALID_GAMEPLAY', '랭킹 게임 종류를 확인해 주세요.', 400);
+      if (current && (!validLoadout(options.loadout) || options.intro !== undefined && typeof options.intro !== 'boolean' || options.intro && level !== 1)) throw new RankingError('INVALID_LOADOUT', '메인게임 시작 정보를 확인해 주세요.', 400);
       const generation = ++this._startGeneration;
       const deadline = Date.now() + (options.timeoutMs || this.timeoutMs);
       if (this._state.pending.length >= 20 || this._state.current?.completed) {
@@ -368,24 +404,42 @@
         throw new RankingError('QUEUE_FULL', '보관한 온라인 기록의 제출을 기다리고 있어요. 연결을 복구하면 다시 전송하며, 새 메인게임 기록은 이 기기에 저장돼요.', 409);
       }
       await this.register(undefined, { signal: options.signal, timeoutMs: Math.max(100, deadline - Date.now()) });
-      const run = await this._request('/runs', { method: 'POST', data: { level, buddyType }, signal: options.signal,
+      const run = await this._request('/runs', { method: 'POST', data: { level, buddyType, ...(current ? {gameplay:CAMPAIGN,loadout:clone(options.loadout),intro:options.intro === true} : {}) }, signal: options.signal,
         timeoutMs: Math.max(100, deadline - Date.now()) });
       if (generation !== this._startGeneration) throw new RankingError('REQUEST_SUPERSEDED', '새 플레이가 시작되어 이전 연결을 마쳤어요.');
       if (!run?.runId || run.level !== level || !run.options || typeof run.seed !== 'string' || !run.ruleset) throw new RankingError('INVALID_RESPONSE', '플레이 정보를 확인하지 못했어요.');
-      if (this.ruleset && run.ruleset !== this.ruleset) throw new RankingError('RULESET_CHANGED', '앱과 서버의 퍼즐 규칙이 달라 연습 모드로 플레이해요. 최신 버전으로 다시 열어 주세요.', 409);
-      if (root.LumiLevels?.revision && run.levelRevision !== root.LumiLevels.revision) throw new RankingError('RULESET_CHANGED', '앱과 서버의 정원 버전이 달라 연습 모드로 플레이해요.', 409);
+      const expectedRuleset = current ? this.campaignRuleset : this.ruleset;
+      if (current && (!campaignRun(run) || !validLoadout(run.options.loadout) || run.levelRevision !== CAMPAIGN_REVISION)) throw new RankingError('INVALID_RESPONSE', '메인게임 규칙을 확인하지 못했어요.');
+      if (expectedRuleset && run.ruleset !== expectedRuleset) throw new RankingError('RULESET_CHANGED', '앱과 서버의 퍼즐 규칙이 달라 연습 모드로 플레이해요. 최신 버전으로 다시 열어 주세요.', 409);
+      if (!current && root.LumiLevels?.revision && run.levelRevision !== root.LumiLevels.revision) throw new RankingError('RULESET_CHANGED', '앱과 서버의 정원 버전이 달라 연습 모드로 플레이해요.', 409);
       if (run.options.scoringVersion !== rewards.SCORING_VERSION) throw new RankingError('RULESET_CHANGED', '앱과 서버의 점수 규칙이 달라 연습 모드로 플레이해요.', 409);
+      if (current) run.version = 2;
       let checkpoint = null;
-      if (this._Game) checkpoint = stable(new this._Game({ ...run.options, seed: run.seed }).exportState());
+      if (current || this._Game) checkpoint = stable(this.createGame(run).exportState());
+      const previous = this._state.current;
       this._state.current = { run: clone(run), actions: [], checkpoint, updatedAt: Date.now() };
-      this._save();
+      if (!this._save()) {
+        this._state.current = previous;
+        throw new RankingError('STORAGE_UNAVAILABLE', '메인게임의 랭킹 시작 정보를 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.', 507);
+      }
       return clone(run);
     }
+
+    createGame(run) {
+      const current = campaignRun(run), Game = current ? this._CampaignGame : this._Game;
+      if (!Game || !run?.options) throw new RankingError('INVALID_RESPONSE', '플레이 규칙을 준비하지 못했어요.');
+      if (current && run.options.intro && !this._Fun?.decorateIntro) throw new RankingError('INVALID_RESPONSE', '첫 퍼즐 규칙을 준비하지 못했어요.');
+      const game = new Game({...run.options,seed:this._runSeed(run)});
+      if (current && run.options.intro) this._Fun.decorateIntro(game);
+      return game;
+    }
+
+    _runSeed(run) { return campaignRun(run) && run.options?.intro ? this._Fun?.INTRO_SEED : run?.seed; }
 
     bindState(engineState) {
       try { this._assertWritable(); } catch { return false; }
       const current = this._state.current;
-      if (!current || current.completed || current.actions.length || engineState?.seed !== current.run.seed) return false;
+      if (!current || current.completed || current.actions.length || engineState?.seed !== this._runSeed(current.run)) return false;
       try {
         const checkpoint = stable(engineState);
         if (current.checkpoint && checkpoint !== current.checkpoint) return false;
@@ -393,10 +447,29 @@
       } catch { return false; }
     }
 
-    commitAction(action, engineState) {
+    // The garden is device-owned. A bounded declaration preserves mid-round
+    // harvests and item growth without trusting client-supplied scores.
+    syncLoadout(loadout) {
       try { this._assertWritable(); } catch { return false; }
       const current = this._state.current;
-      if (!current || current.completed || !['swap', 'shuffle', 'blast'].includes(action?.kind) || engineState?.seed !== current.run.seed || current.actions.length >= 128) return false;
+      if (!current || current.completed || !campaignRun(current.run) || !validInventory(loadout)) return false;
+      const active = clone({itemLevels:current.run.options.loadout.itemLevels,items:current.run.options.loadout.items});
+      for (const action of current.actions) {
+        if (action.kind === 'loadout') { active.items = clone(action.loadout.items); active.itemLevels = clone(action.loadout.itemLevels); }
+        else if (action.kind === 'item' && action.itemId !== 'trap-tool') active.items[action.itemId]--;
+      }
+      if (stable(active) === stable(loadout)) return this._storageAvailable || this._save();
+      if (current.actions.length >= MAX_CAMPAIGN_ACTIONS - 1) return false;
+      this._state.current = {...current,actions:[...current.actions,{kind:'loadout',loadout:clone(loadout)}],updatedAt:Date.now()};
+      if (this._save()) return true;
+      this._state.current = current;
+      return false;
+    }
+
+    commitAction(action, engineState) {
+      try { this._assertWritable(); } catch { return false; }
+      const current = this._state.current, isCampaign = campaignRun(current?.run);
+      if (!current || current.completed || !validAction(action,isCampaign) || action.kind === 'loadout' || engineState?.seed !== this._runSeed(current.run) || current.actions.length >= (isCampaign ? MAX_CAMPAIGN_ACTIONS : 128)) return false;
       try {
         const next = { ...current, actions: [...current.actions, clone(action)], checkpoint: stable(engineState), updatedAt: Date.now() };
         this._state.current = next;
@@ -407,7 +480,8 @@
     restoreRun(engineState) {
       const current = this._state.current;
       if (!current?.checkpoint || current.completed || !this._identity || current.run.player?.id !== this._identity.player.id) return null;
-      if (this.ruleset && current.run.ruleset !== this.ruleset) return null;
+      const expectedRuleset = campaignRun(current.run) ? this.campaignRuleset : this.ruleset;
+      if (expectedRuleset && current.run.ruleset !== expectedRuleset) return null;
       if (current.run.options?.scoringVersion !== rewards.SCORING_VERSION) return null;
       try { return stable(engineState) === current.checkpoint ? clone(current.run) : null; } catch { return null; }
     }
@@ -419,9 +493,9 @@
       return this._save();
     }
 
-    async leaderboard({ scope = 'campaign', period = 'all', level = 1 } = {}) {
-      const query = new URLSearchParams({ scope, period, level: String(level) });
-      return this._request('/leaderboard?' + query.toString());
+    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay } = {}) {
+      const query = new URLSearchParams({ scope, period, level: String(level), ...(gameplay ? {gameplay} : {}) });
+      return this._validateGameplayResponse(await this._request('/leaderboard?' + query.toString()), gameplay);
     }
 
     async claimWeekly(goalId, buddyType, weekKey) {
@@ -455,11 +529,12 @@
       const report = await this.flushPending();
       const result = report.submitted.find(item => item.runId === runId) || (this._state.lastResult?.runId === runId ? this._state.lastResult : null);
       const rejection = report.rejected.find(item => item.runId === runId);
+      const deferred = report.deferred.find(item => item.runId === runId);
       const pending = this._state.pending.some(item => item.run.runId === runId);
       if (pending && !durable) return { queued: false, memoryPending: true, result: clone(result),
         error: { code: 'STORAGE_UNAVAILABLE', message: '기기 저장이 차단되어 기록을 보관하지 못했어요. 앱을 닫기 전에 연결을 복구해야 등록할 수 있어요.' } };
       return { queued: pending, result: clone(result),
-        ...(rejection ? { error: { code: rejection.code, message: rejection.message } } : {}) };
+        ...(rejection || deferred ? { error: { code: (rejection || deferred).code, message: (rejection || deferred).message } } : {}) };
     }
 
     async flushPending() {
@@ -469,7 +544,7 @@
 
     async _flush() {
       this._assertWritable();
-      const report = { submitted: [], rejected: [], remaining: this.pendingCount, offline: false, authRequired: false };
+      const report = { submitted: [], rejected: [], deferred: [], remaining: this.pendingCount, offline: false, authRequired: false };
       if (!this._identity && this.pendingCount) { report.offline = true; return report; }
       const accountGeneration = this._accountGeneration;
       const promote = () => {
@@ -496,6 +571,25 @@
           if (accountGeneration !== this._accountGeneration || ['ACCOUNT_CHANGED', 'STORAGE_CONFLICT', 'SESSION_NOT_OWNER'].includes(error.code)) break;
           if (error.authRequired) { report.authRequired = true; break; }
           if (error.retryable !== false) { report.offline = true; break; }
+          if (campaignRun(pending.run)) {
+            // During rollback an older server may reject V2 actions before it
+            // even reaches its ruleset check. Keep the original queued trace
+            // unless the rejecting server can attest this exact V2 ruleset.
+            let defer = error.code === 'RULESET_CHANGED', capabilityUnavailable = false;
+            if (!defer && [404, 409, 422].includes(error.status)) {
+              try { defer = (await this.health())?.campaignRuleset !== pending.run.ruleset; }
+              catch { defer = true; capabilityUnavailable = true; }
+            }
+            if (accountGeneration !== this._accountGeneration) break;
+            if (defer) {
+              report.deferred.push({runId:pending.run.runId,code:'RULESET_CHANGED',
+                message:'서버가 이 메인게임 규칙을 확인할 수 없어 기록을 보관했어요. 연결이 맞으면 다시 전송해요.'});
+              report.offline = true;
+              if (capabilityUnavailable) break;
+              // A deferred V2 record must not block compatible legacy records.
+              continue;
+            }
+          }
           this._state.pending = this._state.pending.filter(item => item.run.runId !== pending.run.runId);
           this._state.rejected = [...this._state.rejected.filter(item => item.runId !== pending.run.runId), {
             runId: pending.run.runId, level: pending.run.level, ruleset: pending.run.ruleset,
@@ -550,3 +644,4 @@
   root.LumiRankingError = RankingError;
   if (typeof module !== 'undefined' && module.exports) module.exports = { LumiRanking, RankingError, apiBase, stable };
 })(typeof window !== 'undefined' ? window : globalThis);
+

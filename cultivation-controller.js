@@ -46,9 +46,9 @@
         ctx.button('확인',ctx.close,true);
       }else if(type==='cult-items'){
         ctx.header('FRIENDS’ GIFTS','친구가 준비한 아이템','excited',null);
-        const usable=s.screen==='play'&&s.mode==='campaign'&&!s.rankRun&&s.game&&!s.game.won&&!s.game.over;
+        const usable=s.screen==='play'&&s.mode==='campaign'&&(!s.rankRun||s.rankRun.gameplay==='campaign-v2')&&s.game&&!s.game.won&&!s.game.over;
         $('modal-content').innerHTML=V.inventory(state(),{...context(),activeItem:ctx.selectedItem(),trapTools:usable?s.game.trapTools||0:0,disabled:!usable,playable:usable})+pendingMarkup();
-        if(!usable)$('modal-content').insertAdjacentHTML('beforeend','<p class="cult-note">'+(s.rankRun?'리그에서는 정해진 기본 도구로 도전해요. 수확 아이템은 모험에서 사용할 수 있어요.':s.mode==='daily'?'일일 도전은 모두 같은 조건으로 진행해요. 모험에서 수확 아이템을 사용해 보세요.':'모험을 시작한 뒤 가방에서 아이템을 고르고 사용할 칸을 눌러 주세요.')+'</p>');
+        if(!usable)$('modal-content').insertAdjacentHTML('beforeend','<p class="cult-note">'+(s.rankRun&&s.rankRun.gameplay!=='campaign-v2'?'리그에서는 정해진 기본 도구로 도전해요. 수확 아이템은 모험에서 사용할 수 있어요.':s.mode==='daily'?'일일 도전은 모두 같은 조건으로 진행해요. 모험에서 수확 아이템을 사용해 보세요.':'모험을 시작한 뒤 가방에서 아이템을 고르고 사용할 칸을 눌러 주세요.')+'</p>');
         ctx.button('정원에서 아이템 키우기',()=>{ctx.close();ctx.navigate('garden');});
         ctx.button('돌아가기',ctx.close);
       }
@@ -59,10 +59,21 @@
       if(s.screen!=='play')ctx.refresh();
       ctx.controls();
     }
+    function focusGardenSelection(){
+      const selection=$('v2-home').querySelector('.cult-selection');
+      selection?.focus({preventScroll:true});
+      selection?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    }
     function mutate(operation,options,message){
       if(!allowed())return;
       const result=C[operation](state(),options);
-      if(!result.ok){announce(messages[result.reason]||'지금은 사용할 수 없어요. 상태를 확인해 주세요.');return;}
+      if(!result.ok){
+        const message=messages[result.reason]||'지금은 사용할 수 없어요. 상태를 확인해 주세요.';
+        if(operation==='fertilize'&&result.reason==='NO_FERTILIZER'&&ctx.status().screen==='garden'){
+          selectedPlot=options.plot;feedback=message;ctx.refresh();focusGardenSelection();
+        }
+        announce(message);return;
+      }
       const previous=state();p.cultivation=result.state;
       if(!ctx.save()){
         p.cultivation=previous;ctx.save();announce('저장 공간을 확인해 주세요. 이번 재료는 사용하지 않았어요.');return;
@@ -70,6 +81,7 @@
       feedback=typeof message==='function'?message(result):message;
       ctx.sound(operation==='harvest'?'seedReward':'collect');
       rerender();announce(feedback);
+      if(operation==='plant'&&ctx.status().screen==='garden')focusGardenSelection();
       const plot=document.querySelector('#v2-home [data-cult-action="select-plot"][data-plot="'+selectedPlot+'"]');
       if(plot&&['plant','fertilize','harvest','placePlant'].includes(operation)){
         plot.classList.add('cult-celebrate');setTimeout(()=>plot.isConnected&&plot.classList.remove('cult-celebrate'),900);
@@ -127,7 +139,7 @@
       if(button?.dataset.plot!==undefined&&Number.isInteger(plot))selectedPlot=plot;
       if(action==='select-plot'){
         selectedPlot=plot;feedback='';ctx.refresh();
-        $('v2-home').querySelector('.cult-selection')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+        focusGardenSelection();
       }
       else if(action==='choose-character'){
         nickname=$('cult-nickname')?.value??nickname;selectedType=type;renderModal('cult-profile');
@@ -163,7 +175,7 @@
     function renderBar(){
       const node=$('cult-item-bar');if(!node)return;
       const s=ctx.status(),g=s.game,active=ctx.selectedItem();
-      node.hidden=s.mode!=='campaign'||!g||s.ended||g.won||g.over||Boolean(s.rankRun);
+      node.hidden=s.mode!=='campaign'||!g||s.ended||g.won||g.over||Boolean(s.rankRun&&s.rankRun.gameplay!=='campaign-v2');
       if(node.hidden)return;
       const total=Object.values(state().items).reduce((a,b)=>a+b,0),tools=g.trapTools||0;
       const item=C.ITEMS.find(i=>i.id===active),locked=s.busy||s.sessionInterrupted||Boolean(s.modalType);

@@ -695,7 +695,7 @@
           this._releasePointer(swipe && target?'hold':swipe?'cancel':'hold');
           this._suppressClickUntil=Date.now()+350;if(this.disabled)return;
           const version=this._renderVersion,epoch=this._epoch;
-          if(swipe){if(target)this.onSwap?.(press.start,target);else this.select(null);}
+          if(swipe){if(target)this.onSwap?.(press.start,target);else{this.select(null);this.onEscape?.();}}
           else this.onChoose?.(press.start);
           // A controller can decline a gesture. Return any preview smoothly,
           // but never compete with a swap already accepted by the controller.

@@ -2,7 +2,9 @@
 (function (root) {
   'use strict';
   const KEYS = ['lumi-garden-v3', 'lumi.ranking.identity.v1', 'lumi.ranking.journal.v1'];
-  const VERSION = 1, ITERATIONS = 250000, MAX_BYTES = 2 * 1024 * 1024;
+  // Preserve bounded V2 action journals plus their escaped three-key envelope.
+  // The storage adapter still decides whether the device has enough space.
+  const VERSION = 1, ITERATIONS = 250000, MAX_BYTES = 20 * 1024 * 1024;
   const TRANSACTION_KEY = 'lumi.backup.transaction.v1';
   const valuesAt = storage => Object.fromEntries(KEYS.map(k => [k, storage.getItem(k)]));
   const equalValues = (storage, values) => KEYS.every(k => storage.getItem(k) === values[k]);
@@ -179,3 +181,4 @@
   root.LumiAccountBackup=Object.freeze({create,restore,recover,TRANSACTION_KEY});
   if (typeof module==='object'&&module.exports) module.exports={create,restore,recover,TRANSACTION_KEY};
 })(typeof globalThis!=='undefined'?globalThis:this);
+
