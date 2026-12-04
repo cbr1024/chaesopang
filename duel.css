@@ -113,3 +113,12 @@ body[data-v2-screen="play"][data-v2-mode="duel"]:has(#duel-actions .is-selected)
   body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-warning{padding-top:1px;padding-bottom:1px}
 }
 @media(prefers-reduced-motion:reduce){.duel-item{transition:none}.duel-item:active:not(:disabled){transform:none}}
+/* Keep all three result actions on the short phone viewport. */
+.modal.duel-result .duel-result-scores{gap:7px;margin:7px 0 11px}
+.modal.duel-result .duel-result-scores>div{gap:4px;padding:8px 5px;border-radius:14px;background:#f1f5fc;border-color:#e1e6ee}
+.modal.duel-result .duel-result-scores>div:last-child{background:#f6f2fa;border-color:#e5dfee}
+.modal.duel-result .duel-result-scores>div>.v2-friend-portrait{width:64px;height:64px;flex:none}
+.modal.duel-result .duel-result-scores small{color:#657286}
+.modal.duel-result .duel-result-scores strong{color:#315dba;line-height:1.2}
+.modal.duel-result .duel-result-scores>div:last-child strong{color:#77569b}
+

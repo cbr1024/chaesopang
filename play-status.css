@@ -42,3 +42,25 @@ body[data-v2-screen="play"] .play-status{order:1;display:grid;grid-template-colu
   body[data-v2-screen="play"] .mission-goals{margin-top:0}
   body[data-v2-screen="play"] .booster,body[data-v2-screen="play"] #cult-item-bar>button{min-height:56px;padding-block:3px}
 }
+
+/* The visible objective counts already describe progress. Keep the time HUD
+   beside the score instead of adding a second, competing progress card. */
+body[data-v2-screen="play"] .play-status{display:block;grid-column:2;grid-row:2;order:1;min-height:44px;align-self:stretch;padding:3px 4px 4px 8px;border:0;border-left:1px solid #e1e6ee;border-radius:0;background:transparent;color:#243447}
+body[data-v2-screen="play"] .play-clock{padding:0;border:0;--fuse-start:#6688d3;--fuse-end:#315dba;--time-ink:#243447}
+body[data-v2-screen="play"] .play-clock-heading{gap:4px;align-items:baseline}
+body[data-v2-screen="play"] .play-status-label{font-size:10px;color:#657286;font-weight:650}
+body[data-v2-screen="play"] #play-clock-value{font-size:23px;line-height:1.15;font-weight:850;letter-spacing:-.02em}
+body[data-v2-screen="play"] .play-time-track{height:4px;margin-top:4px;background:#e4eaf3;box-shadow:none}
+body[data-v2-screen="play"] .play-time-fill{background:linear-gradient(90deg,var(--fuse-start),var(--fuse-end));box-shadow:none}
+body[data-v2-screen="play"] .play-time-spark{display:none}
+body[data-v2-screen="play"] .play-progress{display:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] .play-status{grid-row:1;min-height:36px;padding-top:1px;padding-bottom:1px}
+body[data-v2-screen="play"][data-v2-mode="duel"] #play-clock-value{font-size:21px}
+body[data-v2-screen="play"] .play-clock[data-urgency="warning"]{--fuse-start:#dda44b;--fuse-end:#c57e23;--time-ink:#92580e}
+body[data-v2-screen="play"] .play-clock[data-urgency="critical"],
+body[data-v2-screen="play"] .play-clock[data-urgency="expired"]{--fuse-start:#e58c72;--fuse-end:#c44d2c;--time-ink:#b23f22}
+@media(max-width:359px){
+  body[data-v2-screen="play"] .play-status{padding-left:8px}
+  body[data-v2-screen="play"] #play-clock-value{font-size:21px}
+}
+

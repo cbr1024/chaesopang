@@ -108,7 +108,9 @@
       }
       const selected=selectedType;let errorCode='';formBusy=true;formError='';renderModal('cult-profile');
       try{
-        await ctx.ranking.register(nickname);
+        const identity=ctx.ranking.getIdentity();
+        if(!identity)await ctx.ranking.register(nickname);
+        else if(identity.nickname!==nickname)await ctx.ranking.setNickname(nickname);
         if(ctx.status().sessionInterrupted)return;
         const before=state(),oldType=p.selectedBuddy,first=!before.initialized;
         if(first){
@@ -117,7 +119,7 @@
           p.cultivation=setup.state;
         }
         p.selectedBuddy=selected;
-        if(!ctx.save()){p.cultivation=before;p.selectedBuddy=oldType;ctx.save();throw Error('닉네임은 등록됐어요. 기기 저장 공간을 확인한 뒤 다시 눌러 주세요.');}
+        if(!ctx.save()){p.cultivation=before;p.selectedBuddy=oldType;ctx.save();throw Error('닉네임은 저장됐어요. 기기 저장 공간을 확인한 뒤 다시 눌러 주세요.');}
         formBusy=false;formError='';$('modal-close').hidden=false;$('modal-close').disabled=false;ctx.close();
         feedback=first?C.CHARACTERS[selected].name+'의 씨앗과 비료 15개를 받았어요. 빈 밭에 첫 씨앗을 심어 보세요.':'이제 '+C.CHARACTERS[selected].name+'와 함께 놀아요!';
         if(first)await ctx.onSetup();else ctx.refresh();

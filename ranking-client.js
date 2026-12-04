@@ -472,8 +472,11 @@
     async getProfile({ gameplay } = {}) {
       await this.register();
       const query = gameplay ? '?' + new URLSearchParams({gameplay}).toString() : '';
+      const playerAtRequest = this._identity?.player;
       const value = this._validateGameplayResponse(await this._request('/me' + query), gameplay);
-      if (value.player?.id === this._identity?.player.id) { this._identity.player = value.player; this._save(IDENTITY_KEY, this._identity); }
+      // A completed nickname edit owns the newer identity. A delayed profile
+      // response must not replace it with the name read before that edit.
+      if (value.player?.id === this._identity?.player.id && this._identity.player === playerAtRequest) { this._identity.player = value.player; this._save(IDENTITY_KEY, this._identity); }
       return value;
     }
 

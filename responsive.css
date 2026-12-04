@@ -62,7 +62,7 @@ body[data-v2-screen="play"] .mission-goals.many strong{font-size:18px}
 body[data-v2-screen="play"] .move-counter{flex:none;min-width:48px;padding-left:9px;border-left:1px solid #e1e6d9}
 body[data-v2-screen="play"] .move-counter strong{font-size:30px;line-height:1.1;color:#bf526c}
 body[data-v2-screen="play"] .pause-button{width:48px;height:48px;min-width:48px;min-height:48px;margin:0;flex:none;border-radius:14px;background:#f0f2e6;color:#596b4e}
-body[data-v2-screen="play"] .score-rail{display:none;order:2;align-items:center;gap:12px;min-height:28px;padding:0 6px}
+body[data-v2-screen="play"] .score-rail{display:flex;order:2;align-items:center;gap:12px;min-height:28px;padding:0 6px}
 body[data-v2-screen="play"][data-score-required="true"] .score-rail,
 body[data-v2-screen="play"][data-v2-mode="daily"] .score-rail{display:flex}
 body[data-v2-screen="play"] .score-display{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap}
@@ -231,3 +231,105 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .modal.cult-modal:has(.cult-attendance)>#modal-content{grid-column:1/-1;grid-row:2;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-block:8px}
 .modal.cult-modal:has(.cult-attendance)>.modal-actions{grid-column:1/-1;grid-row:3;margin:0}
 .modal.cult-modal .cult-attendance>.cult-heading{display:none}
+
+/* Competition UI: one score, one clock, and a board-first mobile layout. */
+body[data-v2-screen="play"] .game-layout{max-width:440px;padding-top:6px;padding-bottom:4px}
+body[data-v2-screen="play"] .game{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:5px}
+body[data-v2-screen="play"] .game>*{grid-column:1/-1}
+body[data-v2-screen="play"] .stage-heading{min-height:20px;padding-inline:2px}
+body[data-v2-screen="play"] .stage-heading h1{font-size:14px;line-height:1.4;color:#657286;font-weight:650}
+body[data-v2-screen="play"] .stage-heading h1::before{color:#243447;font-size:12px;font-weight:850}
+body[data-v2-screen="play"] .score-rail,
+body[data-v2-screen="play"][data-score-required="true"] .score-rail,
+body[data-v2-screen="play"][data-v2-mode="daily"] .score-rail{display:flex;grid-column:1;grid-row:2;order:1;min-height:44px;padding:0 5px;align-items:center}
+body[data-v2-screen="play"] .score-display{display:flex;gap:3px 7px;align-items:baseline}
+body[data-v2-screen="play"] .score-display>span{color:#657286;font-size:11px;font-weight:650}
+body[data-v2-screen="play"] .score-display strong{font-size:29px;font-weight:850;color:#243447;font-variant-numeric:tabular-nums;line-height:1.05}
+body[data-v2-screen="play"] #score-target{font-size:11px;line-height:1.2;color:#657286}
+body[data-v2-screen="play"] .mission-bar{order:2;min-height:56px;gap:7px;padding:4px 7px 4px 10px;border:1px solid #e1e6ee;border-radius:15px;background:#fff;box-shadow:none}
+body[data-v2-screen="play"] .mission-group>.stat-label{display:none}
+body[data-v2-screen="play"] .mission-goals{gap:3px 8px;margin-top:0}
+body[data-v2-screen="play"] .mission-goal .goal-art{width:29px;height:29px}
+body[data-v2-screen="play"] .mission-goal strong{font-size:20px;line-height:1.1;color:#243447}
+body[data-v2-screen="play"] .mission-goals.many{gap:3px 6px}
+body[data-v2-screen="play"] .mission-goals.many .goal-art{width:26px;height:26px}
+body[data-v2-screen="play"] .mission-goals.many strong{font-size:18px}
+body[data-v2-screen="play"] .move-counter{min-width:43px;padding-left:7px;border-left:1px solid #e1e6ee}
+body[data-v2-screen="play"] .move-counter>.stat-label{font-size:10px;color:#657286}
+body[data-v2-screen="play"] .move-counter strong{font-size:26px;line-height:1.05;color:#315dba}
+body[data-v2-screen="play"] .pause-button{width:44px;min-width:44px;height:44px;min-height:44px;border:0;border-radius:12px;background:#f0f3f8;color:#4b5d74}
+body[data-v2-screen="play"] .intro-guide{min-height:24px;padding:3px 7px;font-size:11px;line-height:1.5;border:0;background:#fff2e8;color:#8f4b29;border-radius:8px}
+body[data-v2-screen="play"]:has(.intro-guide:not([hidden])) .play-hint{display:none!important}
+body[data-v2-screen="play"] .board-wrap{padding:7px;margin:0 auto;border-radius:22px;border-color:#fff;background:#eaf0f7;box-shadow:0 3px 0 #cdd9e6,0 7px 14px #2434470a}
+body[data-v2-screen="play"] .board-wrap::before{inset:3px;border-color:#dce5ee;background:#eaf0f7}
+body[data-v2-screen="play"] .play-tools{margin:1px 0 0;gap:5px}
+body[data-v2-screen="play"] .booster,
+body[data-v2-screen="play"] #cult-item-bar>button{min-height:54px;padding:3px 2px;gap:2px;border:1px solid #e1e6ee;border-radius:12px;background:#fff;color:#46566b;box-shadow:none;font-size:11px}
+body[data-v2-screen="play"] .booster-gem{width:25px;height:25px;border-radius:8px}
+body[data-v2-screen="play"] .booster-gem>.icon{width:21px;height:21px}
+body[data-v2-screen="play"] #cult-item-bar>button>.icon{width:24px;height:24px;color:#6574a0}
+body[data-v2-screen="play"] #cult-item-bar>button>span{font-size:11px;line-height:1.3}
+body[data-v2-screen="play"] .booster-count{background:#f5f7fb;border-color:#d8e1ee;color:#4c5b70}
+body[data-v2-screen="play"] #cult-item-bar>button b{background:#eff2fa;color:#566697}
+body[data-v2-screen="play"] .play-hint{padding:1px 4px;font-size:11px!important;line-height:1.4;color:#657286}
+body[data-v2-screen="play"] .fever-strip{min-height:19px;padding:1px 5px;gap:6px}
+body[data-v2-screen="play"] .fever-heading strong,
+body[data-v2-screen="play"] .fever-multiplier{font-size:10px;line-height:1.4;color:#77509a}
+body[data-v2-screen="play"] .fever-track{height:5px;background:#e7e3f0;box-shadow:none}
+body[data-v2-screen="play"] .fever-track>span{background:#ac84cc}
+body[data-v2-screen="play"] .cult-item-aim{background:#fff4e7;border-color:#eedcc8;color:#7f5429;min-height:44px;padding:2px 7px}
+body[data-v2-screen="play"] .cult-item-aim button{min-height:44px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .stage-heading{grid-column:1;grid-row:1;align-self:center;min-height:0}
+body[data-v2-screen="play"][data-v2-mode="duel"] .stage-heading h1{font-size:14px;color:#243447;font-weight:800}
+body[data-v2-screen="play"][data-v2-mode="duel"] .score-rail{display:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel.duel-panel-compact{order:2;gap:2px 5px;padding:4px 6px;border:1px solid #e1e6ee;border-radius:14px;background:#fff;box-shadow:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-score-pair small{font-size:10px;line-height:1.2;color:#657286}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-score-pair strong{font-size:23px;color:#77569b;line-height:1.1}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-score-pair>div:first-child strong{color:#315dba}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-turn-status{display:flex;font-size:10px;line-height:1.2;margin:2px 0 0}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-turn-status b{color:#657286}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-cpu-activity{padding:1px 2px;background:transparent;gap:3px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-cpu-activity small{display:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-cpu-activity strong{font-size:11px;line-height:1.35;font-weight:600;color:#657286}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-warning{font-size:11px;line-height:1.35;padding:3px 4px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-pause,
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-preview-toggle{background:#f0f3f8;border:0;color:#4b5d74}
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-actions{padding:0;border:0;background:transparent;box-shadow:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-actions .duel-item{min-height:52px;border-color:#e1e6ee;background:#fff;color:#46566b;box-shadow:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-actions .duel-item strong{font-size:11px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .play-tools{margin:0}
+body[data-v2-screen="play"][data-v2-mode="duel"] #hint-button{min-height:44px;padding:3px 10px;background:transparent}
+body[data-v2-screen="play"][data-v2-mode="duel"] #hint-button .booster-gem{background:transparent}
+@media(max-width:359px){
+  body[data-v2-screen="play"] .game{grid-template-columns:minmax(0,1fr) 120px;gap:4px}
+  body[data-v2-screen="play"] .score-display{gap:3px 5px}
+  body[data-v2-screen="play"] .score-display strong{font-size:27px}
+  body[data-v2-screen="play"] .mission-bar{gap:5px;padding-inline:7px}
+}
+@media(max-height:600px){
+  body[data-v2-screen="play"] .game-layout{padding-top:3px}
+  body[data-v2-screen="play"] .game{gap:3px}
+  body[data-v2-screen="play"] .stage-heading h1{font-size:13px}
+  body[data-v2-screen="play"] .mission-bar{min-height:52px}
+  body[data-v2-screen="play"] .mission-goal .goal-art{width:26px;height:26px}
+  body[data-v2-screen="play"] .mission-goal strong{font-size:19px}
+  body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel-compact .duel-warning{padding-block:1px}
+}
+
+/* CPU practice shares the clock row and a single hint/bonus row. The older
+   duel flex rule must not turn these grid placements back into stacked cards. */
+body[data-v2-screen="play"][data-v2-mode="duel"] .game{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:3px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .stage-heading{margin:0;grid-column:1;grid-row:1}
+body[data-v2-screen="play"][data-v2-mode="duel"] .play-status{grid-column:2;grid-row:1}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-panel{grid-column:1/-1;grid-row:2}
+body[data-v2-screen="play"][data-v2-mode="duel"] .board-wrap{grid-column:1/-1;grid-row:3}
+body[data-v2-screen="play"][data-v2-mode="duel"] .duel-actions{grid-column:1/-1;grid-row:4}
+body[data-v2-screen="play"][data-v2-mode="duel"] .play-tools{grid-column:2;grid-row:5;align-self:center;margin:0}
+body[data-v2-screen="play"][data-v2-mode="duel"] .fever-strip{grid-column:1;grid-row:5;display:flex;align-self:center;min-height:44px;margin:0;padding:4px 7px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .fever-content{flex-direction:column;align-items:stretch;gap:5px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .fever-heading{line-height:1}
+body[data-v2-screen="play"][data-v2-mode="duel"] .fever-track{width:100%;min-height:5px;flex:none}
+body[data-v2-screen="play"][data-v2-mode="duel"] .fever-multiplier{min-width:27px;font-size:10px}
+body[data-v2-screen="play"][data-v2-mode="duel"] .play-hint{grid-column:1/-1;grid-row:6;margin:0}
+body[data-v2-screen="play"][data-v2-mode="duel"] .finish-dock{grid-column:1/-1;grid-row:4}
+
