@@ -1324,7 +1324,7 @@
   function renderCompetition(result){
     const own=result.own,rival=result.rival,card=$('ranking-competition'),current=rankGameplay==='competition-v1';
     card.dataset.state=own?(rival?'chasing':'leader'):'unranked';
-    const next=rival?(current&&rankScope==='campaign'&&rival.highestLevel!==own?.highestLevel?'다음 순위 · '+rival.highestLevel+'단계':'다음 순위까지 '+fmt(result.pointsToOvertake||0)+'점'):own?result.totalPlayers+'명 중 '+own.rank+'위':'한 단계를 완료하면 순위에 참여해요.';
+    const next=own?.rank===1?'현재 1위예요.':rival?(current&&rankScope==='campaign'&&rival.highestLevel!==own?.highestLevel?'다음 순위 · '+rival.highestLevel+'단계':'다음 순위까지 '+fmt(result.pointsToOvertake||0)+'점'):own?result.totalPlayers+'명 중 '+own.rank+'위':'한 단계를 완료하면 순위에 참여해요.';
     card.innerHTML='<div class="competition-top"><span>내 순위</span><b>'+(own?fmt(own.rank)+'<small>위</small>':'—')+'</b></div><div class="competition-score"><span>'+({week:'이번 주',month:'이번 달',all:'전체'}[rankPeriod])+' '+(current&&rankScope==='campaign'?'최고 '+(own?.highestLevel||0)+'단계':rankScope==='stage'?'최고 점수':'합산 점수')+'</span><strong>'+fmt(own?.score||0)+'<small>점</small></strong></div><p class="competition-rival">'+next+'</p>';
   }
   function renderWeekly(){const panel=$('weekly-panel');if(panel){panel.hidden=true;panel.replaceChildren();}}
