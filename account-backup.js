@@ -6,6 +6,10 @@
   // The storage adapter still decides whether the device has enough space.
   const VERSION = 1, ITERATIONS = 250000, MAX_BYTES = 20 * 1024 * 1024;
   const TRANSACTION_KEY = 'lumi.backup.transaction.v1';
+  const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+  const integer=(value,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
+  const exact=(value,keys)=>record(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.prototype.hasOwnProperty.call(value,key));
+  const fail=(message,unsupported=false)=>{const error=Error(message);error.code=unsupported?'BACKUP_VERSION_UNSUPPORTED':'BACKUP_DATA_INVALID';throw error;};
   const valuesAt = storage => Object.fromEntries(KEYS.map(k => [k, storage.getItem(k)]));
   const equalValues = (storage, values) => KEYS.every(k => storage.getItem(k) === values[k]);
   const writable = () => !root.LumiSession?.current || root.LumiSession.current.canWrite();
@@ -73,26 +77,91 @@
       if (journal?.identity?.player?.id && identity?.player?.id !== journal.identity.player.id) throw Error('계정 정보가 일치하지 않아요.');
     } catch { throw Error('백업 파일의 랭킹 정보가 올바르지 않아요.'); }
     if (!identity) return null;
-    if (!/^[A-Za-z0-9_-]{43}$/.test(identity.token||'') || typeof identity.player?.id !== 'string') throw Error('유효하지 않은 랭킹 계정 정보예요.');
+    if (identity.version!==undefined&&identity.version!==1)fail('더 새로운 랭킹 계정 형식은 현재 앱에서 복원할 수 없어요.',true);
+    if (!record(identity)||!/^[A-Za-z0-9_-]{43}$/.test(identity.token||'') || typeof identity.player?.id !== 'string'||!identity.player.id.length) throw Error('유효하지 않은 랭킹 계정 정보예요.');
     return identity;
+  }
+  function validateJournal(journal,identity){
+    if(journal===null)return;
+    if(!record(journal)||journal.version!==1)fail('지원하지 않는 랭킹 기록 형식이에요.',journal?.version>1);
+    // Recognize a newer schema before testing older field/action shapes.
+    // A future suspended run must not be mislabeled as an ordinary bad item.
+    for(const entry of [journal.current,...(Array.isArray(journal.pending)?journal.pending:[]),...(Array.isArray(journal.suspended)?journal.suspended:[])]){
+      if(!record(entry))continue;
+      const run=entry.run,gameplay=run?.gameplay||run?.options?.gameplay||'legacy';
+      const maxVersion=gameplay==='competition-v1'?3:gameplay==='campaign-v2'?2:1;
+      if(entry.version>1||run?.version>maxVersion||run?.options?.scoringVersion>4||!['legacy','campaign-v2','competition-v1'].includes(gameplay))fail('더 새로운 플레이 기록은 현재 앱에서 복원할 수 없어요.',true);
+      if(typeof entry.checkpoint==='string'){
+        let state;try{state=JSON.parse(entry.checkpoint);}catch{continue;}
+        const maxState=gameplay==='competition-v1'?5:gameplay==='campaign-v2'?4:3;
+        const revisions=gameplay==='competition-v1'?['competition-v1']:gameplay==='campaign-v2'?['campaign-v2-a','campaign-v2-b','campaign-v2-c']:null;
+        if(state?.version>maxState||state?.scoringVersion>4||revisions&&typeof state?.rulesRevision==='string'&&!revisions.includes(state.rulesRevision))fail('더 새로운 이어하기 기록은 현재 앱에서 복원할 수 없어요.',true);
+      }
+    }
+    if(Object.keys(journal).some(key=>!['version','identity','current','pending','suspended','lastResult','rejected','archives','authError'].includes(key)))fail('랭킹 기록에 확인할 수 없는 항목이 있어요.');
+    if(!Array.isArray(journal.pending)||journal.pending.length>20||journal.suspended!==undefined&&(!Array.isArray(journal.suspended)||journal.suspended.length>4))fail('랭킹 대기 기록의 개수가 올바르지 않아요.');
+    const itemIds=['leaf','drill','prism','bomb','boomerang','hammer'];
+    const point=value=>exact(value,['r','c'])&&integer(value.r,0,5)&&integer(value.c,0,5);
+    const inventory=value=>exact(value,['itemLevels','items'])&&exact(value.itemLevels,itemIds)&&exact(value.items,itemIds)&&itemIds.every(id=>integer(value.itemLevels[id],1,5)&&integer(value.items[id],0,100000));
+    const action=(value,gameplay)=>record(value)&&(
+      value.kind==='swap'&&exact(value,['kind','from','to'])&&point(value.from)&&point(value.to)||
+      value.kind==='shuffle'&&exact(value,['kind'])||
+      value.kind==='blast'&&exact(value,['kind','position'])&&point(value.position)||
+      gameplay==='campaign-v2'&&value.kind==='loadout'&&exact(value,['kind','loadout'])&&inventory(value.loadout)||
+      ['campaign-v2','competition-v1'].includes(gameplay)&&value.kind==='item'&&exact(value,['kind','itemId','itemLevel','position'])&&point(value.position)&&
+        (gameplay==='competition-v1'?value.itemId==='trap-tool'&&value.itemLevel===1:[...itemIds,'trap-tool'].includes(value.itemId)&&integer(value.itemLevel,1,5)));
+    const validateEntry=(entry,suspended=false)=>{
+      if(!record(entry)||!record(entry.run)||Object.keys(entry).some(key=>!['version','run','actions','checkpoint','updatedAt','queuedAt','completed'].includes(key)))fail('플레이 기록 형식을 확인해 주세요.');
+      if(entry.version!==undefined&&entry.version!==1)fail('더 새로운 플레이 기록은 현재 앱에서 복원할 수 없어요.',true);
+      const run=entry.run,gameplay=run.gameplay||run.options?.gameplay||'legacy';
+      if(!['legacy','campaign-v2','competition-v1'].includes(gameplay)||run.options?.gameplay&&run.options.gameplay!==gameplay)fail('지원하지 않는 플레이 규칙이에요.',true);
+      const maxVersion=gameplay==='competition-v1'?3:gameplay==='campaign-v2'?2:1;
+      if(run.version!==undefined&&run.version>maxVersion||run.options?.scoringVersion>4)fail('더 새로운 플레이 규칙은 현재 앱에서 복원할 수 없어요.',true);
+      if(typeof run.runId!=='string'||!run.runId.length||run.runId.length>160||run.options!==undefined&&!record(run.options)||run.level!==undefined&&!integer(run.level,1,gameplay==='competition-v1'?1000000:Number.MAX_SAFE_INTEGER)||
+         run.seed!==undefined&&!(typeof run.seed==='string'&&run.seed.length>0&&run.seed.length<=256||typeof run.seed==='number'&&Number.isFinite(run.seed)))fail('플레이 시작 기록이 올바르지 않아요.');
+      if(run.player!==undefined&&(!record(run.player)||typeof run.player.id!=='string'||identity&&run.player.id!==identity.player.id))fail('플레이 기록의 계정이 일치하지 않아요.');
+      if(gameplay==='competition-v1'&&(run.version!==3||run.levelRevision!=='competition-ranking-1'||run.options?.gameplay!==gameplay))fail('경쟁 기록의 규칙을 확인해 주세요.');
+      if(gameplay==='campaign-v2'){
+        const loadout=run.options?.loadout;
+        if(run.options?.gameplay!==gameplay||!exact(loadout,['buddyTier','itemLevels','items'])||!integer(loadout.buddyTier,1,5)||!inventory({itemLevels:loadout.itemLevels,items:loadout.items}))fail('이전 플레이 도구 기록이 올바르지 않아요.');
+      }
+      if(!Array.isArray(entry.actions)||entry.actions.length>(gameplay==='legacy'?128:1024)||!entry.actions.every(value=>action(value,gameplay))||entry.completed!==undefined&&typeof entry.completed!=='boolean'||suspended&&entry.completed||entry.updatedAt!==undefined&&!integer(entry.updatedAt)||entry.queuedAt!==undefined&&!integer(entry.queuedAt))fail('플레이 행동 기록이 손상됐어요.');
+      if(entry.checkpoint!=null){
+        if(typeof entry.checkpoint!=='string')fail('이어하기 기록 형식이 올바르지 않아요.');
+        let state;try{state=JSON.parse(entry.checkpoint);}catch{fail('이어하기 기록이 손상됐어요.');}
+        const maxState=gameplay==='competition-v1'?5:gameplay==='campaign-v2'?4:3;
+        if(state?.version>maxState||state?.scoringVersion>4||gameplay==='competition-v1'&&typeof state?.rulesRevision==='string'&&state.rulesRevision!=='competition-v1')fail('더 새로운 이어하기 기록은 현재 앱에서 복원할 수 없어요.',true);
+        try{root.LumiProgress.validateGameSnapshot(state,gameplay);}catch{fail('이어하기 기록을 검증하지 못했어요.');}
+      }
+    };
+    if(journal.current!=null)validateEntry(journal.current);
+    journal.pending.forEach(entry=>validateEntry(entry));
+    (journal.suspended||[]).forEach(entry=>validateEntry(entry,true));
+    if(journal.rejected!=null&&(!Array.isArray(journal.rejected)||journal.rejected.some(value=>!record(value)||typeof value.runId!=='string')))fail('미등록 기록 형식이 올바르지 않아요.');
+    if(journal.archives!=null&&(!Array.isArray(journal.archives)||journal.archives.some(value=>!record(value)||typeof value.key!=='string'||!value.key.startsWith('lumi.ranking.archived-account.v1.')||typeof value.playerId!=='string'||!integer(value.pendingCount,0,21)||value.createdAt!==undefined&&!Number.isFinite(value.createdAt))))fail('보관 계정 기록 형식이 올바르지 않아요.');
+    if(journal.authError!=null&&(!record(journal.authError)||journal.authError.code!=='INVALID_TOKEN'||typeof journal.authError.playerId!=='string'))fail('계정 상태 기록 형식이 올바르지 않아요.');
+    if(journal.lastResult!=null&&(!record(journal.lastResult)||journal.lastResult.runId!==undefined&&typeof journal.lastResult.runId!=='string'||journal.lastResult.score!==undefined&&!integer(journal.lastResult.score)||journal.lastResult.verified!==undefined&&typeof journal.lastResult.verified!=='boolean'))fail('최근 결과 기록 형식이 올바르지 않아요.');
   }
   function validateProgress(values) {
     const raw=JSON.parse(values['lumi-garden-v3']||'null');
-    if(!raw||raw.version!==root.LumiProgress.VERSION||!raw.profile||!raw.settings||!Array.isArray(raw.profile.stars)||raw.profile.stars.length!==root.LumiLevels.length) throw Error('지원하지 않는 정원 진행 기록이에요.');
-    const normalized=root.LumiProgress.normalize(raw);
-    if(normalized.profile.unlocked!==raw.profile.unlocked||raw.session&&!normalized.session) throw Error('정원 진행 기록이 손상됐어요.');
+    if(!raw||!root.LumiProgress.supportsEnvelopeVersion(raw.version)||!raw.profile||!raw.settings||!Array.isArray(raw.profile.stars)||raw.profile.stars.length!==root.LumiLevels.length)fail('지원하지 않는 게임 진행 기록이에요.',raw?.version>root.LumiProgress.VERSION);
+    const inspected=root.LumiProgress.inspectEnvelope(raw);
+    if(!inspected.valid)fail(inspected.unsupported?'더 새로운 진행 기록은 현재 앱에서 복원할 수 없어요.':'게임 진행 기록이 손상됐어요.',inspected.unsupported);
     const journal=JSON.parse(values['lumi.ranking.journal.v1']||'null');
-    if(journal&&(journal.version!==1||!Array.isArray(journal.pending)||journal.pending.length>20)) throw Error('랭킹 기록 형식을 확인해 주세요.');
+    const mirror=JSON.parse(values['lumi.ranking.identity.v1']||'null');
+    if(mirror!==null&&(!record(mirror)||mirror.version!==undefined&&mirror.version!==1||!/^[A-Za-z0-9_-]{43}$/.test(mirror.token||'')||typeof mirror.player?.id!=='string'))fail('백업 계정 정보가 올바르지 않아요.',mirror?.version>1);
+    if(journal?.identity!=null&&(!record(journal.identity)||!/^[A-Za-z0-9_-]{43}$/.test(journal.identity.token||'')||typeof journal.identity.player?.id!=='string'))fail('백업 랭킹 계정 정보가 올바르지 않아요.');
+    validateJournal(journal,identityFrom(values));
   }
   async function create(password) {
     available();
     assertNoTransaction(root.localStorage);
     const values=valuesAt(root.localStorage);
     const identity=identityFrom(values);
-    if (!values['lumi-garden-v3']) throw Error('저장된 정원 진행 기록을 찾을 수 없어요.');
-    validateProgress(values);
+    if (!values['lumi-garden-v3']) throw Error('저장된 게임 진행 기록을 찾을 수 없어요.');
     const body=encoder.encode(JSON.stringify({version:VERSION,values}));
     if (body.length > MAX_BYTES) throw Error('백업 데이터가 너무 커요.');
+    validateProgress(values);
     const salt=crypto.getRandomValues(new Uint8Array(16));
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(password,salt),body);
@@ -123,7 +192,7 @@
       if(salt.length!==16||iv.length!==12||data.length>MAX_BYTES+32) throw Error('format');
       const plaintext=await crypto.subtle.decrypt({name:'AES-GCM',iv},await key(password,salt),data);
       const record=JSON.parse(decoder.decode(plaintext));
-      if(record.version!==VERSION||!record.values||typeof record.values!=='object'||Object.keys(record.values).some(k=>!KEYS.includes(k))) throw Error('format');
+      if(!exact(record,['version','values'])||record.version!==VERSION||!exact(record.values,KEYS)) throw Error('format');
       values=record.values;
     }catch(error) {
       if (error.message?.includes('12자')) throw error;
@@ -147,7 +216,7 @@
     } catch(error) { throw Error(error.name==='AbortError'?'서버 연결 시간이 초과됐어요. 데이터는 변경하지 않았어요.':error.message); }
     finally {clearTimeout(timeout);}
     }
-    if(!writable()) throw Error('다른 창에서 정원을 사용 중이에요.');
+    if(!writable()) throw Error('다른 창에서 게임을 사용 중이에요.');
     const storage=root.localStorage;
     assertNoTransaction(storage);
     if(!equalValues(storage,before)) throw Error('복원 중 기록이 변경됐어요. 잠시 후 다시 시도해 주세요.');

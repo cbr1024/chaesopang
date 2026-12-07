@@ -9,7 +9,20 @@
   const panels=new WeakMap();
   const number=value=>Number.isSafeInteger(value)&&value>=0?value:0;
   const fmt=value=>number(value).toLocaleString('ko-KR');
-  const itemNames={leaf:'정화 잎',drill:'당근 드릴',prism:'반짝 사과',bomb:'토마 폭탄',boomerang:'바나나 부메랑',hammer:'포테 망치'};
+  const itemNames={leaf:'십자 제거',drill:'세로 제거',prism:'같은 색 제거',bomb:'주변 제거',boomerang:'가로 제거',hammer:'망치'};
+  const toolPaths={
+    hammer:'<path d="m14 3 7 7-3 3-2-2-9 9-3-3 9-9-2-2 3-3Z"/>',
+    'trap-tool':'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.5 7.5 12 12m-12-3 12-12M11 12h1"/>',
+    vine:'<path d="M8 21c6-4 1-10 7-18M11 15c-6 0-7-3-7-6 5 0 8 2 7 6Zm2-6c0-4 3-6 7-6 0 5-3 7-7 6Z"/>',
+    frost:'<path d="M12 2v20M3.4 7l17.2 10M3.4 17 20.6 7M8 4l4 3 4-3M8 20l4-3 4 3M3 11l5-1-1-5M21 13l-5 1 1 5M7 19l1-5-5-1M17 5l-1 5 5 1"/>',
+    shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>',
+    leaf:'<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z"/>',
+    drill:'<path d="M12 3v18m-5-5 5 5 5-5M7 3h10M7 7h10M7 11h10"/>',
+    prism:'<path d="m12 3 9 9-9 9-9-9 9-9Z"/><path d="m12 3 4 9-4 9-4-9 4-9ZM3 12h18"/>',
+    bomb:'<circle cx="10" cy="14" r="7"/><path d="m14 8 3-3m-1-3 2 2m1 3 3 1m-4-5 1-2"/>',
+    boomerang:'<path d="M3 12h18m-5-5 5 5-5 5M3 7v10"/>'
+  };
+  function toolIcon(id){return '<svg class="duel-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(toolPaths[id]||toolPaths.hammer)+'</svg>';}
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 
   function actionText(action){
@@ -17,7 +30,7 @@
     let text;
     if(action.kind==='play')text='퍼즐 연결';
     else if(action.kind==='attack')text=action.id==='shield'?'방패 준비':action.id==='vine'?'덩굴 2칸 보냄':'서리 2칸 보냄';
-    else if(action.kind==='item')text=action.id==='trap-tool'?'잠긴 칸 1개 해제':(itemNames[action.id]||'친구 아이템')+' 사용';
+    else if(action.kind==='item')text=action.id==='trap-tool'?'잠긴 칸 1개 해제':(itemNames[action.id]||'도구')+' 사용';
     else if(action.kind==='pass')text=action.reason==='locked-cells'?'잠긴 칸 때문에 한 턴 쉼':action.reason==='no-legal-move'?'연결할 수가 없어 한 턴 쉼':action.reason==='action-unavailable'?'쓸 수 있는 행동이 없어 한 턴 쉼':'한 턴 쉼';
     else text='행동 완료';
     if(Number.isSafeInteger(action.scoreGain)&&action.scoreGain>=0)text+=' · '+(action.scoreGain?'+'+fmt(action.scoreGain)+'점':'점수 유지');
@@ -33,7 +46,7 @@
     return Object.freeze({
       playerScore:fmt(player.score),opponentScore:fmt(opponent.score),turn,cpuTurn,
       turnText:turn+' / '+total+'턴',difference,
-      cpuLabel:action?'컴퓨터 · '+cpuTurn+'턴':'턴제 대결',
+      cpuLabel:action?'컴퓨터 · '+cpuTurn+'턴':'컴퓨터 연습',
       actionText:actionText(action),
       finished:Boolean(state.finished),
       finishText:state.endedReason==='time'?'시간 종료 · 현재 점수로 결과를 확인해요':'대결 종료 · 결과를 확인해요',
@@ -88,5 +101,5 @@
     return info;
   }
 
-  return Object.freeze({present,actionText,render});
+  return Object.freeze({present,actionText,render,toolIcon});
 });

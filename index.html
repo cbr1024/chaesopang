@@ -63,14 +63,16 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <link rel="stylesheet" href="fun-loop.css?v=bec90a7d0ac6">
 <link rel="stylesheet" href="experience.css?v=a0f1282c7882">
 <link rel="stylesheet" href="cultivation.css?v=88d961921ee2">
-<link rel="stylesheet" href="duel.css?v=92a7b14f27c9">
+<link rel="stylesheet" href="duel.css?v=43267de977c4">
 <link rel="stylesheet" href="responsive.css?v=91d45de7907b">
 <link rel="stylesheet" href="play-status.css?v=9ab57eee2949">
-<link rel="stylesheet" href="online-duel.css?v=ae7c2b5ca2d3">
+<link rel="stylesheet" href="online-duel.css?v=efa31c8c562c">
 <link rel="stylesheet" href="entry-ui.css?v=6367fab338e7">
 <link rel="stylesheet" href="competition-ui.css?v=ccc1df52071e">
+<link rel="stylesheet" href="competition-board.css?v=44bd4d0bc65a">
+<link rel="stylesheet" href="competition-evolution.css?v=85702161fcfd">
 <script defer src="entry-ui.js?v=6b04476e9900"></script>
-<script defer src="game-config.js?v=1007fe56a890"></script>
+<script defer src="game-config.js?v=c230af0e4463"></script>
 <script defer src="session-guard.js?v=b33599a50396"></script>
 <script defer src="mobile.js?v=de3fabe6f884"></script>
 <script defer src="art.js?v=667259533967"></script>
@@ -87,21 +89,24 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <script defer src="garden-economy.js?v=496025f72b22"></script>
 <script defer src="wardrobe.js?v=d9a647e84fb7"></script>
 <script defer src="cultivation.js?v=06eb6e9b5d50"></script>
-<script defer src="duel.js?v=c6e1a59c8bb9"></script>
-<script defer src="duel-view.js?v=a93a35ffb885"></script>
-<script defer src="progress.js?v=b376b32b8a24"></script>
+<script defer src="duel.js?v=1cf16fdd9cb7"></script>
+<script defer src="duel-view.js?v=ae20df9b6e2c"></script>
+<script defer src="competition-levels.js?v=1bfb35927c19"></script>
+<script defer src="engine-competition.js?v=a5f7528e9d5a"></script>
+<script defer src="competition-progress.js?v=b83ee25ccdaa"></script>
+<script defer src="progress.js?v=910b3e6f922b"></script>
 <script defer src="effects.js?v=65ff90e68a48"></script>
-<script defer src="board.js?v=b3fcbbf750e0"></script>
-<script defer src="ranking-client.js?v=89f6255ae617"></script>
-<script defer src="account-backup.js?v=93dc9848d3f3"></script>
-<script defer src="home-v2.js?v=ff0690069c0b"></script>
+<script defer src="board.js?v=d9137a73d3d3"></script>
+<script defer src="ranking-client.js?v=4362adfa0ab5"></script>
+<script defer src="account-backup.js?v=462e9e5e6141"></script>
+<script defer src="home-v2.js?v=a3a1fb6e65f9"></script>
 <script defer src="cultivation-view.js?v=449d137de5ec"></script>
 <script defer src="cultivation-controller.js?v=66ddd6875ba9"></script>
-<script defer src="play-status.js?v=ac500b24c0fa"></script>
+<script defer src="play-status.js?v=31e39f14afa6"></script>
 <script defer src="play-clock.js?v=f2d6453628a0"></script>
 <script defer src="time-limit.js?v=a34396e700b8"></script>
-<script defer src="online-duel-ui.js?v=bec0bfe3977b"></script>
-<script defer src="app.js?v=f89f842bae16"></script>
+<script defer src="online-duel-ui.js?v=13e4444ed87a"></script>
+<script defer src="app.js?v=944bf310958b"></script>
 </head>
 <body>
 <section id="startup-screen" class="startup-screen" role="dialog" aria-modal="true" aria-labelledby="startup-title" aria-describedby="startup-step" aria-busy="true" tabindex="-1" data-state="loading">
@@ -143,6 +148,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
     <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 6M3 4v7h7"/></symbol>
     <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6h3c4 0 8 12 12 12h3M18 15l3 3-3 3M3 18h3c1.7 0 3-2.2 4.6-5M13 9c1.7-2 3-3 5-3h3M18 3l3 3-3 3"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6L12 2Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m3 21 9-9 3 3-9 9M9 6l6-5 7 7-5 6-3-3-2 2-3-3 2-2Z"/></symbol>
     <symbol id="i-wand" viewBox="0 0 24 24"><path d="m4 20 11-11M12 3v3M18 3l-2 3M21 8h-3M19 13l-2-2M7 7l2 2"/><path d="m12 10 2 2"/></symbol>
     <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M8 15a6 6 0 1 1 8 0l-1 3H9l-1-3ZM9 21h6M10 18v-5m4 5v-5m-4 0h4"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -174,7 +180,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
       <button class="star-wallet" id="stars-button" hidden aria-label="모은 별과 단계 선택"><svg class="icon"><use href="#i-star"/></svg><strong id="total-stars">0</strong><small>/ 150</small></button>
       <button class="icon-button ranking-launch" id="header-ranking" hidden aria-label="랭킹 보기"><svg class="icon"><use href="#i-trophy"/></svg></button>
       <button class="icon-button" id="sound-button" hidden aria-label="전체 소리 끄기" aria-pressed="true" title="소리"><svg class="icon"><use href="#i-sound"/></svg></button>
-      <button class="icon-button attendance-button" id="attendance-button" aria-label="출석 보상" title="출석 보상"><svg class="icon" aria-hidden="true"><use href="#i-gift"/></svg><span>출석</span><i class="attendance-dot" aria-hidden="true" hidden></i></button>
+      <button class="icon-button attendance-button" id="attendance-button" hidden aria-label="출석 보상" title="출석 보상"><svg class="icon" aria-hidden="true"><use href="#i-gift"/></svg><span>출석</span><i class="attendance-dot" aria-hidden="true" hidden></i></button>
       <button class="icon-button" id="settings-button" aria-label="설정" title="설정"><svg class="icon"><use href="#i-settings"/></svg></button>
     </nav>
   </header>
@@ -248,7 +254,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 
       <div class="board-wrap" id="board-wrap">
         <span class="bezel-charm charm-left" aria-hidden="true">✿</span><span class="bezel-charm charm-right" aria-hidden="true">✦</span>
-        <div class="board" id="board" role="grid" aria-label="6 곱하기 6 밭뭉치 퍼즐. 이웃한 두 빛모습을 누르거나 밀어 교환하세요." aria-rowcount="6" aria-colcount="6">
+        <div class="board" id="board" role="grid" aria-label="6 곱하기 6 퍼즐. 이웃한 두 채소를 누르거나 밀어 교환하세요." aria-rowcount="6" aria-colcount="6">
           <div class="board-cells" id="board-cells" aria-hidden="true"></div>
           <div class="bud-layer" id="bud-layer" aria-hidden="true"></div>
           <div class="terrain-layer" aria-hidden="true"></div>
@@ -283,9 +289,9 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
       <div class="boosters" aria-label="도움 아이템">
         <button class="booster" id="hint-button" aria-label="힌트 보기"><span class="booster-gem hint-gem"><svg class="icon"><use href="#i-bulb"/></svg><span class="booster-count">∞</span></span><span>힌트</span></button>
         <button class="booster" id="shuffle-button" aria-label="보드 섞기, 2회 남음"><span class="booster-gem shuffle-gem"><svg class="icon"><use href="#i-shuffle"/></svg><span class="booster-count" id="shuffle-count">2</span></span><span>섞기</span></button>
-        <button class="booster" id="blast-button" aria-label="마법 터뜨리기, 2회 남음" aria-pressed="false"><span class="booster-gem blast-gem"><svg class="icon"><use href="#i-wand"/></svg><span class="booster-count" id="blast-count">2</span></span><span>폭탄</span></button>
+        <button class="booster" id="blast-button" aria-label="한 칸 망치, 2회 남음" aria-pressed="false"><span class="booster-gem blast-gem"><svg class="icon"><use href="#i-hammer"/></svg><span class="booster-count" id="blast-count">2</span></span><span>망치</span></button>
       </div>
-      <div id="cult-item-bar" class="cult-item-bar" aria-label="재배로 얻은 아이템" hidden></div>
+      <div id="cult-item-bar" class="cult-item-bar" aria-label="함정 해제 도구" hidden></div>
       </section>
       <nav class="game-footer" aria-label="게임 메뉴"><button id="map-button"><svg class="icon"><use href="#i-map"/></svg>햇살밭 지도</button><button id="album-button"><svg class="icon"><use href="#i-heart"/></svg>친구 도감</button><button id="ranking-button" class="ranking-nav"><svg class="icon"><use href="#i-trophy"/></svg>랭킹</button><button id="story-button"><svg class="icon"><use href="#i-book"/></svg>이야기</button><button id="help-button"><svg class="icon"><use href="#i-help"/></svg>놀이 방법</button><button id="more-button" class="more-nav" aria-label="더보기 메뉴"><svg class="icon"><use href="#i-settings"/></svg>더보기</button></nav>
     </section>

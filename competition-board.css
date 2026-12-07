@@ -1,0 +1,24 @@
+/* Competition boards keep only playable cells, fixed obstacles and parcel exits. */
+.board-wrap[data-shaped="true"]{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+.board-wrap[data-shaped="true"]::before{display:none}
+.board[data-competition="true"] .board-cell.is-void{visibility:hidden;background:none!important;box-shadow:none!important;pointer-events:none}
+.board[data-competition="true"] .board-cell.has-blocker{background:#e9d9bd!important;box-shadow:inset 0 0 0 1px #d2be9c}
+.board[data-competition="true"] .tile.is-delivery .tile-art{animation:none;filter:drop-shadow(0 2px 1px #765c2d20)}
+.board[data-competition="true"] .tile.is-delivery .tile-art svg{width:100%;height:100%}
+.competition-blocker{position:absolute;inset:0 auto auto 0;display:block;width:var(--cell);height:var(--cell);min-width:0!important;min-height:0!important;padding:0;border:0;border-radius:10px;background:transparent;transform-origin:center;touch-action:none;cursor:default;z-index:3}
+.competition-blocker>svg{display:block;width:100%;height:100%;pointer-events:none}
+.competition-blocker>b{position:absolute;right:4px;bottom:4px;display:grid;place-items:center;width:15px;height:15px;border:1px solid #9c7545;border-radius:5px;background:#fff3d9;color:#76562d;font:750 10px/1 system-ui;pointer-events:none}
+.competition-blocker[data-hp="1"]>b{background:#f7e7c7}
+.competition-blocker:focus-visible{outline:3px solid #315dba;outline-offset:-2px}
+.blast-mode .competition-blocker{cursor:crosshair}
+.competition-blocker.blast-preview{box-shadow:inset 0 0 0 3px #315dba}
+.board[data-competition="true"] .tile.blast-preview::before{opacity:1;background:#dbe8ff75;box-shadow:inset 0 0 0 2px #315dba}
+.blast-mode .tile.is-delivery{cursor:default}
+.blast-mode .tile.is-delivery:hover::before{opacity:0}
+.competition-delivery-exit{position:absolute;display:block;width:var(--cell);height:var(--cell);pointer-events:none;z-index:10}
+.competition-delivery-exit>svg{position:absolute;width:24px;height:12px;bottom:-2px;left:calc(50% - 12px);color:#9a6d28;filter:drop-shadow(0 1px 0 #fff)}
+@media(prefers-reduced-motion:reduce){.competition-blocker,.tile.is-delivery .tile-art{animation:none!important;transition:none!important}}
+.board[data-competition="true"] .bud.competition-floor{border:2px solid #e6c77d;background:#fff0b890;box-shadow:inset 0 0 0 2px #fff8da;border-radius:9px}
+.board[data-competition="true"] .bud.competition-floor::before,.board[data-competition="true"] .bud.competition-floor::after{display:none}
+.board[data-competition="true"] .bud.competition-floor.double{border-color:#c9a950;background:#edd88890}
+.board[data-competition="true"] .bud.competition-floor .bud-count{color:#806329;font-size:11px;font-weight:800}

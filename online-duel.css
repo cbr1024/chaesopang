@@ -293,8 +293,80 @@ body[data-v2-screen="online"] #online-screen{flex:1 1 0;min-height:0;overflow-y:
  .onl-scoreboard{grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr);padding:6px;gap:4px}
  .onl-score-side>strong{font-size:25px}
  .onl-score-side>small{font-size:10px}
- .onl-board-wrap{padding:7px}
+ .onl-board-wrap{padding:6px}
  .onl-tools{gap:4px}
  .onl-tool{padding-inline:1px}
+}
+
+/* One shared 1:1 surface: identity and score above one primary board. */
+.onl-player{padding:12px 4px;border:1px solid #e1e6ee;border-radius:14px;background:#f7f9fc;min-height:122px;justify-content:center}
+.onl-player.is-self{background:#f0f5ff;border-color:#dbe6fa}
+.onl-player-role{font-size:11px;font-weight:750;color:#657286;line-height:1.4;margin-bottom:7px}
+.onl-player.is-self .onl-player-role{color:#315dba}
+.onl-player>strong{font-size:15px;line-height:1.4}
+.onl-player>small{font-size:10px;line-height:1.4;margin-top:5px}
+.onl-ready-tag{margin-top:9px;padding:3px 7px;background:#e9edf3;color:#657286;font-size:11px}
+.onl-ready-tag.is-ready{background:#dce8ff;color:#315dba}
+.onl-versus{color:#7b8798;font-size:11px}
+.onl-waiting{padding:15px 12px}
+.onl-invite-card{margin-top:16px}
+.online-duel-screen[data-online-view="game"] .onl-scoreboard{position:sticky;top:0;z-index:30}
+.onl-incoming{grid-column:1/-1;min-width:0;margin:2px 0 0;padding:4px 6px;border-radius:7px;background:#fff2df;color:#81531e;font-size:11px;line-height:1.4;text-align:center;font-weight:650}
+.onl-incoming[hidden]{display:none!important}
+.onl-tool>.duel-tool-icon{display:block;width:25px;height:25px;flex:none}
+.onl-score-side>strong,.onl-result-scores>div:last-child strong{color:#46566b}
+.onl-score-side.is-self>strong{color:#315dba}
+.onl-tool.is-attack{color:#526176}
+.onl-tool.is-attack>span{color:#526176;background:#eef2f7}
+.onl-tool.is-selected,.onl-tool.is-selected.is-attack{color:#315dba}
+.onl-score-boost{color:#657286}
+.onl-score-boost.is-active{color:#315dba}
+.onl-opponent-preview{border-radius:14px}
+.onl-mini-board{max-width:192px}
+.onl-mini-board>span{background:#eaf0f7}
+.onl-preview-caption{color:#657286}
+@media(max-width:350px){
+ .onl-player{min-height:116px;padding-inline:3px}
+ .onl-player>strong{font-size:13px}
+ .onl-player>small{font-size:10px}
+ .onl-incoming{padding:3px 4px;font-size:10px}
+}
+
+/* Use the visible viewport while a software keyboard pans or shrinks the page. */
+body[data-v2-screen="online"] #online-screen{
+ position:fixed;top:var(--visible-viewport-top,0px);left:50%;transform:translateX(-50%);
+ width:min(calc(100% - 32px),440px);max-width:none;height:var(--visible-viewport-height,100dvh);max-height:var(--visible-viewport-height,100dvh);
+ box-sizing:border-box;margin:0;overflow-y:auto;overflow-x:hidden;scroll-padding-block:12px;background:var(--simple-bg,#f5f7fb)
+}
+@media(max-width:350px){body[data-v2-screen="online"] #online-screen{width:calc(100% - 24px)}}
+/* A landscape phone has enough horizontal space for a full-size board and HUD. */
+@media(min-width:560px) and (max-height:500px) and (orientation:landscape){
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"]{
+  --online-landscape-board:clamp(296px,min(calc(var(--visible-viewport-height,100dvh) - 12px),calc(100vw - 272px)),360px);
+  width:min(calc(100% - 24px),900px);padding:4px 0 8px
+ }
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-header{
+  position:absolute;z-index:2;left:calc(var(--online-landscape-board) + 12px);right:0;top:4px;height:44px;min-height:44px;margin:0
+ }
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game{
+  display:grid;grid-template-columns:var(--online-landscape-board) minmax(0,1fr);
+  grid-template-rows:44px max-content max-content max-content max-content;align-items:start;gap:6px 12px
+ }
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-board-wrap{
+  grid-column:1;grid-row:1/6;width:100%;max-width:none;margin:0;padding:6px
+ }
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-scoreboard{
+  grid-column:2;grid-row:2;position:static;z-index:auto;grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr);padding:6px;gap:4px
+ }
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-tools{grid-column:2;grid-row:3;margin:0;gap:4px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-tools:has(.onl-pass:not([hidden])){grid-template-columns:repeat(3,minmax(44px,1fr))}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-activity-row{grid-column:2;grid-row:4;margin:0;min-height:44px;align-self:start}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game>.onl-rules{grid-column:2;grid-row:5;margin-top:0}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-opponent-preview{grid-column:2;grid-row:4;justify-self:end;width:118px;margin:0;padding:6px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-mini-board{max-width:104px;gap:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-preview-caption{font-size:10px;margin-top:4px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-activity-row{width:calc(100% - 126px);flex-direction:column;align-items:stretch;gap:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-message,
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-retry-row{margin-left:calc(var(--online-landscape-board) + 12px)}
 }
 

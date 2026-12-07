@@ -61,6 +61,7 @@
       const remaining=finite(snapshot.terrainRemaining?.[kind])?snapshot.terrainRemaining[kind]:counted;
       fromRemaining('terrain-'+kind,label,target,remaining);
     }
+    if(positive(snapshot.blockersGoal))fromRemaining('blockers','고정 상자',snapshot.blockersGoal,snapshot.blockersRemaining);
     if(positive(snapshot.deliveryGoal)){
       const rows=Array.isArray(snapshot.board)?snapshot.board.length:0;
       const counted=rows>0&&Array.isArray(snapshot.delivery)

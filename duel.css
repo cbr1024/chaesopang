@@ -1,4 +1,4 @@
-/* Compact turn-based computer duel, sharing the garden's soft character art. */
+/* Compact computer practice, using the same neutral score and tool hierarchy. */
 #duel-panel[hidden],#duel-actions[hidden]{display:none!important}
 .duel-panel{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:4px 8px;margin:3px 0 9px;padding:7px 8px;border:1px solid #d6cfe3;border-radius:16px;background:linear-gradient(115deg,#fffdf9,#f4effb);box-shadow:0 3px 0 #e8e0ee;color:#4e4660}
 .duel-mini-wrap{display:grid;place-items:center;padding:2px;border-radius:10px;background:#fffdf9;border:1px solid #e2dbe8}
@@ -121,4 +121,49 @@ body[data-v2-screen="play"][data-v2-mode="duel"]:has(#duel-actions .is-selected)
 .modal.duel-result .duel-result-scores small{color:#657286}
 .modal.duel-result .duel-result-scores strong{color:#315dba;line-height:1.2}
 .modal.duel-result .duel-result-scores>div:last-child strong{color:#77569b}
+
+/* Practice shares the common competition tools, without profile artwork. */
+.duel-tool-icon{display:block;width:25px;height:25px;flex:none}
+.duel-panel{background:#fff;border-color:#e1e6ee;box-shadow:none;color:#243447}
+.duel-score-pair small{color:#657286}
+.duel-score-pair strong{color:#46566b}
+.duel-score-pair>div:first-child strong{color:#315dba}
+.duel-shield-tag{background:#eaf0fb;color:#315dba}
+.duel-pause,.duel-preview-toggle{background:#fff;border-color:#e1e6ee;color:#526176}
+.duel-cpu-activity{background:#f2f5fa}
+.duel-cpu-activity small,.duel-cpu-activity strong{color:#526176}
+.duel-preview-toggle[aria-expanded="true"]{background:#eff4ff;border-color:#cddcf6;color:#315dba}
+.duel-opponent-preview,.duel-mini-wrap{background:#fff;border-color:#e1e6ee}
+.duel-preview-caption{color:#657286}
+.duel-warning{background:#f1f5fb;color:#526176}
+.duel-warning.is-pending{background:#fff2df;color:#81531e;box-shadow:none}
+.duel-actions{background:#fff;border-color:#e1e6ee;box-shadow:none}
+.duel-item{background:#fff;border-color:#e1e6ee;box-shadow:none;color:#526176}
+.duel-item.is-selected{background:#eff4ff;border-color:#315dba;box-shadow:none;outline:1px solid #315dba}
+.duel-stock{background:#eff2fa;color:#526176;border:0;border-radius:7px}
+.modal.duel-result .duel-result-scores>div:last-child{background:#f5f7fa;border-color:#e1e6ee}
+.modal.duel-result .duel-result-scores>div:last-child strong{color:#46566b}
+
+body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.board-wrap{padding:6px}
+/* Keep the practice board, timer and tools together on a landscape phone. */
+@media(min-width:560px) and (max-height:500px) and (orientation:landscape){
+ body[data-v2-screen="play"][data-v2-mode="duel"] .app-shell{max-width:924px;min-height:0;padding:4px 12px 8px}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield.game-layout{max-width:900px;width:100%;padding:0;margin:0 auto}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game{
+  --cpu-landscape-board:clamp(296px,min(calc(var(--visible-viewport-height,100dvh) - 12px),calc(100vw - 312px)),360px);
+  display:grid;grid-template-columns:var(--cpu-landscape-board) minmax(0,1fr);grid-template-rows:38px max-content max-content max-content;gap:6px 12px;max-width:none;align-items:start
+ }
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.stage-heading{grid-column:2;grid-row:1;width:calc(100% - 126px);align-self:center;min-height:0;padding:0;margin:0}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.play-status{grid-column:2;grid-row:1;width:120px;justify-self:end;align-self:center;margin:0}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.board-wrap{grid-column:1;grid-row:1/6;width:100%;max-width:none;margin:0;padding:6px;align-self:start}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.duel-panel{grid-column:2;grid-row:2;margin:0;align-self:start}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.duel-actions{grid-column:2;grid-row:3;margin:0}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.play-tools{grid-column:2;grid-row:4;width:120px;justify-self:end;margin:0}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .game>.play-hint{grid-column:2;grid-row:4;width:calc(100% - 128px);align-self:center;margin:0}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield #duel-actions .duel-item{min-width:44px;min-height:52px}
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .duel-tool-grid{grid-template-columns:repeat(6,minmax(44px,1fr));gap:3px}
+}
+@media(min-width:560px) and (max-width:679px) and (max-height:500px) and (orientation:landscape){
+ body[data-v2-screen="play"][data-v2-mode="duel"] #v2-playfield .duel-tool-grid{grid-template-columns:repeat(3,minmax(44px,1fr))}
+}
 

@@ -1,17 +1,21 @@
 /* Lumi Garden — local progress, one atomic save, no network or telemetry. */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
-  const api = factory(root, node ? require('./engine.js') : root.LumiEngine, node ? require('./levels.js') : root.LumiLevels, node ? require('./rewards.js') : root.LumiRewards, node ? require('./journey.js') : root.LumiJourney, node ? require('./garden-economy.js') : root.LumiGarden, node ? require('./engine-v2.js') : root.LumiEngineV2, node ? require('./levels-v2.js') : root.LumiLevelsV2, node ? require('./wardrobe.js') : root.LumiWardrobe, node ? require('./levels-fun.js') : root.LumiLevelsFun, node ? require('./fun-loop.js') : root.LumiFun, node ? require('./cultivation.js') : root.LumiCultivation, node ? require('./duel.js') : root.LumiDuel);
+  const api = factory(root, node ? require('./engine.js') : root.LumiEngine, node ? require('./levels.js') : root.LumiLevels, node ? require('./rewards.js') : root.LumiRewards, node ? require('./journey.js') : root.LumiJourney, node ? require('./garden-economy.js') : root.LumiGarden, node ? require('./engine-v2.js') : root.LumiEngineV2, node ? require('./levels-v2.js') : root.LumiLevelsV2, node ? require('./wardrobe.js') : root.LumiWardrobe, node ? require('./levels-fun.js') : root.LumiLevelsFun, node ? require('./fun-loop.js') : root.LumiFun, node ? require('./cultivation.js') : root.LumiCultivation, node ? require('./duel.js') : root.LumiDuel, node ? require('./competition-progress.js') : root.LumiCompetitionProgress);
   if (node) module.exports = api;
   if (root) root.LumiProgress = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, engine, initialLevels, rewards, journey, garden, engineV2, levelsV2, wardrobe, levelsFun, fun, cultivation, duelApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, engine, initialLevels, rewards, journey, garden, engineV2, levelsV2, wardrobe, levelsFun, fun, cultivation, duelApi, competition) {
   'use strict';
 
   const KEY = 'lumi-garden-v3';
   const PREVIOUS_KEY = 'lumi-garden-v2';
   const LEGACY_KEY = 'lumi-garden-best';
   const RESTORE_KEY = 'lumi.backup.transaction.v1';
-  const VERSION = 3;
+  // Keep the device key, but advance its envelope so a cached V3 client
+  // enters its existing read-only future-version guard instead of deleting
+  // competition fields it does not recognize during an automatic save.
+  const VERSION = 4;
+  const supportsEnvelopeVersion = version => version === 3 || version === VERSION;
   const LIMITS = Object.freeze({ score: 1000000000, collected: 10000000, combo: 65, attempts: 100000 });
   const BONDS = rewards.BONDS;
 
@@ -39,7 +43,7 @@
         seenSpecials: { row: false, col: false, bomb: false, rainbow: false },
         storySeen: { prologue: false, openings: Array(5).fill(false), endings: Array(5).fill(false) },
         journey: journey.normalizeProfile(), garden: {version:garden.VERSION,owned:[],equipped:{}}, wardrobe: {version:wardrobe.VERSION,equipped:Array(6).fill(null),greetings:Array(6).fill(null)}, 
-        cultivation:cultivation.create(), duel:null, daily:fun.normalize(null), attempts: Array(count).fill(0), hasSeenTutorial: false, bestScore: 0
+        cultivation:cultivation.create(), competition:competition.defaults(), duel:null, daily:fun.normalize(null), attempts: Array(count).fill(0), hasSeenTutorial: false, bestScore: 0
       },
       settings: { music: true, sfx: true, haptics: true, volume: 0.45 },
       session: null
@@ -84,9 +88,9 @@
     }
   }
 
-  function normalize(data) {
+  function normalize(data,options={}) {
     const output = defaults();
-    if (!record(data) || data.version !== undefined && data.version !== VERSION && data.version !== 2) return output;
+    if (!record(data) || data.version !== undefined && !supportsEnvelopeVersion(data.version) && data.version !== 2) return output;
     const source = record(data.profile) ? data.profile : {};
     const profile = output.profile;
     const count = levelCount(), previous = data.version === 2;
@@ -107,6 +111,7 @@
     profile.daily=fun.normalize(source.daily);
     profile.cultivation=cultivation.normalize(source.cultivation);
     profile.duel=duelApi.normalize(source.duel);
+    profile.competition=competition.normalize(source.competition,{reuseRecords:options.reuseCompetitionRecords===true});
     // The active-play deadline stays outside the engine's strict board schema.
     if(record(source.playTimes)){
       const entries=['campaign','daily','duel'].flatMap(mode=>{
@@ -222,9 +227,12 @@
     const source = data.profile || {};
     const versioned = [[source.journey, journey.VERSION], [source.garden, garden.VERSION],
       [source.wardrobe, wardrobe.VERSION], [source.cultivation, cultivation.VERSION],
-      [source.daily, fun.VERSION], [source.duel, duelApi.VERSION], [data.session?.journey, journey.VERSION]];
+      [source.competition, competition.VERSION], [source.daily, fun.VERSION], [source.duel, duelApi.VERSION], [data.session?.journey, journey.VERSION]];
     if (versioned.some(([value, version]) => record(value) && Number.isSafeInteger(value.version) && value.version > version)) return true;
+    if(competition.hasFutureCodec(source.competition))return true;
     if (record(source.playTimes) && source.playTimes.version !== undefined) return true;
+    const competitionGame=source.competition?.session?.game;
+    if(record(competitionGame)&&(competitionGame.version>competition.STATE_VERSION||typeof competitionGame.rulesRevision==='string'&&competitionGame.rulesRevision!==competition.REVISION||competitionGame.scoringVersion>rewards.SCORING_VERSION))return true;
     const games = [data.session?.game, source.daily?.active?.game, source.duel?.playerGame, source.duel?.opponentGame];
     return games.some(game => record(game) && (
       Number.isSafeInteger(game.version) && game.version > engineV2.STATE_VERSION ||
@@ -259,12 +267,35 @@
         validInt(session.blasts, 0, 2) && validInt(session.maxCombo, 0, LIMITS.combo)) {
       try { engine.Game.fromState(session.game); migratedOldSession = true; } catch { /* Damaged old state still needs preservation. */ }
     }
-    const profileKeys = [...Object.keys(defaults().profile), 'playTimes'];
-    const optional = new Set(['journey', 'garden', 'wardrobe', 'cultivation', 'daily', 'playTimes']);
+    const profileKeys = [...new Set([...Object.keys(defaults().profile), ...Object.keys(data.profile), 'playTimes'])];
+    const optional = new Set(['journey', 'garden', 'wardrobe', 'cultivation', 'daily', 'playTimes', 'competition']);
     return profileKeys.some(key => Object.prototype.hasOwnProperty.call(data.profile, key) && !(optional.has(key) && data.profile[key] == null) &&
-      losesStoredValue(data.profile[key], normalized.profile[key], 'profile.' + key)) ||
+      (key==='competition'&&data.profile[key]?.recordsPacked!==undefined
+        ? competition.comparisonValue(data.profile[key],normalized.profile[key])===null||losesStoredValue(competition.comparisonValue(data.profile[key],normalized.profile[key]),normalized.profile[key],'profile.'+key)
+        : losesStoredValue(data.profile[key], normalized.profile[key], 'profile.' + key))) ||
       data.settings != null && losesStoredValue(data.settings, normalized.settings, 'settings') ||
       session != null && !migratedOldSession && losesStoredValue(session, normalized.session, 'session');
+  }
+
+  // Backup validation is read-only. Optional fields absent from an older
+  // profile acquire defaults, while damaged or future fields are never
+  // silently normalized away during an explicit account restore.
+  function inspectEnvelope(data) {
+    if(!record(data)||!supportsEnvelopeVersion(data.version)||!record(data.profile)||!record(data.settings)||
+       Object.keys(data).some(key=>!['version','profile','settings','session'].includes(key)))return {valid:false,unsupported:record(data)&&data.version>VERSION};
+    if(hasUnsupportedNestedVersion(data))return {valid:false,unsupported:true};
+    try {const normalized=normalize(data);return {valid:!hasDamagedNestedValue(data,normalized),unsupported:false,normalized};}
+    catch {return {valid:false,unsupported:false};}
+  }
+
+  function validateGameSnapshot(saved,gameplay) {
+    if(!record(saved))throw new TypeError('Invalid game checkpoint');
+    const competitionGame=gameplay===competition.REVISION;
+    const campaignGame=gameplay==='campaign-v2';
+    if(competitionGame)return competition.restoreGame(saved).exportState();
+    if(gameplay!==undefined&&gameplay!==null&&!['legacy','campaign-v2'].includes(gameplay))throw new TypeError('Unsupported checkpoint rules');
+    if(campaignGame)return engineV2.Game.fromState(saved).exportState();
+    return engine.Game.fromState(saved).exportState();
   }
 
   /** Inject a Storage-like object for isolated tests or other local containers. */
@@ -294,7 +325,7 @@
       return current;
     };
     const fromMemory = () => memory === null ? defaults() : normalize(JSON.parse(memory));
-    const serialize = data => JSON.stringify({ version: VERSION, profile: data.profile, settings: data.settings, session: data.session });
+    const serialize = data => JSON.stringify({ version: VERSION, profile: {...data.profile,competition:competition.forStorage(data.profile.competition)}, settings: data.settings, session: data.session });
     const isPendingRestore = current => current.getItem(RESTORE_KEY) != null;
     const recoveryError = () => recovery.kind === 'unsupported' ? 'STORAGE_VERSION_UNSUPPORTED'
       : recovery.kind === 'restore-pending' ? 'RESTORE_PENDING'
@@ -324,7 +355,7 @@
     function readEnvelope(current, raw, sourceKey) {
       let parsed;
       try { parsed = JSON.parse(raw); } catch { parsed = null; }
-      const supportedVersion = record(parsed) && (parsed.version === undefined || parsed.version === 2 || sourceKey === KEY && parsed.version === VERSION);
+      const supportedVersion = record(parsed) && (parsed.version === undefined || parsed.version === 2 || sourceKey === KEY && supportsEnvelopeVersion(parsed.version));
       if (record(parsed) && parsed.version !== undefined && !supportedVersion) {
         recovery = { blocked: true, kind: 'unsupported', preserved: true, archiveKey: sourceKey };
         lastError = recoveryError();
@@ -359,7 +390,7 @@
         lastError = recovery.blocked ? recoveryError() : null;
         data.recoveryNotice = recovery.blocked
           ? '저장 기록의 일부를 읽지 못했어요. 원본을 보호하고 있으니 저장 공간을 확인한 뒤 다시 불러와 주세요.'
-          : '읽지 못한 기록의 원본은 복구용으로 보관했어요. 확인된 정원 기록은 그대로 이어가요.';
+          : '읽지 못한 기록의 원본은 복구용으로 보관했어요. 확인된 게임 기록은 그대로 이어가요.';
       }
       return data;
     }
@@ -411,7 +442,12 @@
 
     function save(data) {
       let serialized;
-      try { serialized = serialize(normalize(data)); }
+      if(record(data)&&(data.version!==undefined&&data.version!==2&&!supportsEnvelopeVersion(data.version)||hasUnsupportedNestedVersion(data))){lastError='STORAGE_VERSION_UNSUPPORTED';return false;}
+      try {
+        const normalized=normalize(data,{reuseCompetitionRecords:true});
+        if(record(data?.profile?.competition)&&Object.prototype.hasOwnProperty.call(data.profile.competition,'recordsPacked')&&competition.comparisonValue(data.profile.competition,normalized.profile.competition)===null){lastError='STORAGE_RECOVERY_REQUIRED';return false;}
+        serialized=serialize(normalized);
+      }
       catch (_) { return false; }
       memory = serialized;
       if (recovery.blocked) {
@@ -452,5 +488,6 @@
   }
 
   const store = createStore();
-  return { KEY, PREVIOUS_KEY, RESTORE_KEY, VERSION, BONDS, defaults, normalize, bond, buddyTotal, memoryLevel, rememberMemories, applyCompanions, mergeWeekly, createStore, load: store.load, save: store.save, getLastError: store.getLastError, getRecoveryState: store.getRecoveryState };
+  return { KEY, PREVIOUS_KEY, RESTORE_KEY, VERSION, supportsEnvelopeVersion, BONDS, defaults, normalize, inspectEnvelope,validateGameSnapshot, bond, buddyTotal, memoryLevel, rememberMemories, applyCompanions, mergeWeekly, createStore, load: store.load, save: store.save, getLastError: store.getLastError, getRecoveryState: store.getRecoveryState };
 });
+

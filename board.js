@@ -1,4 +1,4 @@
-/* LUMI GARDEN v4 — continuous, time-based board motion. No layout in the frame loop. */
+/* Continuous board motion, with masked cells, fixed blockers and physical deliveries. */
 (function (root) {
   'use strict';
   const same = (a,b) => !!(a && b && a.r === b.r && a.c === b.c);
@@ -75,11 +75,11 @@
       if (!board || !tiles || !cells) throw new TypeError('LumiBoard requires board, tiles, and cells elements.');
       this.board=board; this.tiles=tiles; this.budLayer=budLayer; this.cells=cells; this.wrap=wrap || board;
       this.fx=fx; this.onChoose=onChoose; this.onSwap=onSwap; this.onInteract=onInteract; this.onEscape=onEscape; this.onCue=onCue;
-      this.nodes=new Map(); this.tileNodes=this.nodes; this.budNodes=new Map(); this.rowNodes=[];
+      this.nodes=new Map(); this.tileNodes=this.nodes; this.budNodes=new Map(); this.blockerNodes=new Map(); this.rowNodes=[];
       this.terrainLayer=board.querySelector('.terrain-layer');this.terrainNodes=new Map();
       this.rows=6; this.cols=6; this.cellSize=52; this.step=56;
       this.chapter=1; this.restoredCount=0; this.chapterCleared=false; this._landmarkSignature="";
-      this.selected=null; this.pointer=null; this.snapshot=null; this.disabled=false; this.blastMode=false;
+      this.selected=null; this.pointer=null; this.snapshot=null; this.disabled=false; this.blastMode=false; this.blastItem=null;
       this._instance=++nextInstance; this._epoch=0; this._renderVersion=0;
       this._tracks=new Map(); this._animations=this._tracks; this._states=new Map(); this._retiring=new Set(); this._cues=new Set(); this._raf=0;
       this._focus={r:0,c:0}; this._suppressClickUntil=0; this._disposed=false;
@@ -139,12 +139,89 @@
 
     _inside(p) { return !!(p && Number.isInteger(p.r) && Number.isInteger(p.c) && p.r>=0 && p.r<this.rows && p.c>=0 && p.c<this.cols); }
     _position(r,c) { return {x:c*this.step,y:r*this.step}; }
-    _nodeAt(p) { const tile=this._inside(p) && this.snapshot?.board[p.r]?.[p.c]; return tile ? this.nodes.get(tile.id) || null : null; }
+    _active(p) { return this._inside(p) && this.snapshot?.mask?.[p.r]?.[p.c]!==false; }
+    _interactiveNodes() { return [...this.nodes.values(),...this.blockerNodes.values()]; }
+    _nodeAt(p) {
+      if(!this._active(p))return null;
+      const tile=this.snapshot?.board?.[p.r]?.[p.c];
+      return tile ? this.nodes.get(tile.id)||null : this.blockerNodes.get(p.r+':'+p.c)||null;
+    }
+    _canChoose(p) {
+      if(!this._active(p))return false;
+      const tile=this.snapshot?.board?.[p.r]?.[p.c];
+      return Boolean(tile ? !this.blastMode||tile.kind!=='delivery' : this.blastMode&&this.blastItem!=='trap-tool'&&this.snapshot?.blockers?.[p.r]?.[p.c]);
+    }
+    _canSwap(p) {
+      return Boolean(this._active(p)&&this.snapshot?.board?.[p.r]?.[p.c]
+        &&!['crate','frost'].includes(this.snapshot?.terrain?.[p.r]?.[p.c]?.kind)
+        &&!(this.snapshot?.duelHazards||[]).some(h=>same(h,p)));
+    }
+    _refreshTargets() {
+      const all=this._interactiveNodes();
+      for(const node of all){
+        const p={r:Number(node.dataset.r),c:Number(node.dataset.c)},available=this._canChoose(p);
+        node.setAttribute('aria-disabled',String(this.disabled||!available));
+        node.tabIndex=available&&same(this._focus,p)?0:-1;
+      }
+      if(!all.some(node=>node.tabIndex===0)){
+        const first=all.find(node=>this._canChoose({r:Number(node.dataset.r),c:Number(node.dataset.c)}));
+        if(first){first.tabIndex=0;this._focus={r:Number(first.dataset.r),c:Number(first.dataset.c)};}
+      }
+    }
+    _renderMask(snapshot) {
+      const shaped=Array.isArray(snapshot.mask);
+      this.board.dataset.competition=String(shaped);
+      this.wrap.dataset.shaped=String(shaped&&snapshot.mask.some(row=>row.some(cell=>!cell)));
+      for(const cell of this.cells.children){
+        const r=Number(cell.dataset.r),c=Number(cell.dataset.c),active=this._active({r,c});
+        cell.classList.toggle('is-void',!active);
+        cell.classList.toggle('has-blocker',Boolean(snapshot.blockers?.[r]?.[c]));
+      }
+      if(this.selected&&!this._canChoose(this.selected))this.selected=null;
+    }
+    _renderBlockers(snapshot) {
+      const keep=new Set();
+      for(let r=0;r<this.rows;r++)for(let c=0;c<this.cols;c++){
+        const blocker=snapshot.blockers?.[r]?.[c];if(!blocker||!this._active({r,c}))continue;
+        const key=r+':'+c;keep.add(key);let node=this.blockerNodes.get(key);
+        if(!node){
+          node=document.createElement('button');node.type='button';node.className='competition-blocker';
+          node.id='lumi-board-'+this._instance+'-blocker-'+r+'-'+c;
+          node.dataset.r=String(r);node.dataset.c=String(c);node.dataset.kind='blocker';
+          node.setAttribute('role','gridcell');node.setAttribute('aria-selected','false');node.tabIndex=-1;
+          node.setAttribute('aria-rowindex',String(r+1));node.setAttribute('aria-colindex',String(c+1));
+          node.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="8" fill="#cfa56f" stroke="#8a663d" stroke-width="2"/><path d="M6 16h36M6 32h36M12 40 36 8" fill="none" stroke="#a77a47" stroke-width="4" stroke-linecap="round"/><path d="M9 8h27M8 12v23" fill="none" stroke="#f6dfb8" stroke-width="2" stroke-linecap="round"/></svg><b></b>';
+          this.tiles.appendChild(node);this.blockerNodes.set(key,node);
+        }
+        node.dataset.hp=String(blocker.hp);node.querySelector('b').textContent=String(blocker.hp);
+        node.setAttribute('aria-label',(r+1)+'행 '+(c+1)+'열, 고정 상자 '+blocker.hp+'겹, 교환 불가, 옆 매치나 망치로 제거');
+        if(!this._tracks.has(node))this._write(node,this._home(node));
+      }
+      for(const [key,node] of this.blockerNodes)if(!keep.has(key)){this.blockerNodes.delete(key);this._forget(node);}
+    }
+    _refillStarts(snapshot) {
+      const starts=new Map();
+      if(!Array.isArray(snapshot.mask))return starts;
+      for(let c=0;c<this.cols;c++){
+        let r=0;
+        while(r<this.rows){
+          while(r<this.rows&&(!this._active({r,c})||snapshot.blockers?.[r]?.[c]||snapshot.terrain?.[r]?.[c]?.kind==='frost'))r++;
+          const top=r;
+          while(r<this.rows&&this._active({r,c})&&!snapshot.blockers?.[r]?.[c]&&snapshot.terrain?.[r]?.[c]?.kind!=='frost')r++;
+          if(top===r)continue;
+          const fresh=[];
+          for(let row=top;row<r;row++){const tile=snapshot.board[row]?.[c];if(tile&&!this.nodes.has(tile.id))fresh.push({tile,row});}
+          fresh.forEach(({tile,row},index)=>starts.set(tile.id,{row:top===0?row-fresh.length:top,delay:Math.max(0,fresh.length-index-1)*11,segmentTop:top}));
+        }
+      }
+      return starts;
+    }
     _targetPosition(target) {
-      const node=target?.closest?.('.tile');
-      if (!node || !this.tiles.contains(node) || node.classList.contains('retiring') || this.nodes.get(node.dataset.id)!==node) return null;
+      const node=target?.closest?.('.tile')||target?.closest?.('.competition-blocker');
+      if (!node || !this.tiles.contains(node) || node.classList.contains('retiring')) return null;
+      if(node.classList.contains('competition-blocker')?this.blockerNodes.get(node.dataset.r+':'+node.dataset.c)!==node:this.nodes.get(node.dataset.id)!==node)return null;
       const p={r:Number(node.dataset.r),c:Number(node.dataset.c)};
-      return this._inside(p) ? p : null;
+      return this._active(p) ? p : null;
     }
     center(r,c) {
       const rect=this.board.getBoundingClientRect();
@@ -174,7 +251,7 @@
       return pose(p.x,p.y-(selected?3.5:0),selected?1.07:1,selected?1.07:1);
     }
     _snapNodes() {
-      for(const node of this.nodes.values()) {
+      for(const node of this._interactiveNodes()) {
         this._write(node,this._home(node)); node.classList.remove('moving','dragging');
       }
       for(const node of this.budNodes.values()) this._write(node,this._home(node));
@@ -264,7 +341,9 @@
       const prefix=`lb${this._instance}-g${this._epoch}-${tile.id}-${tile.special || 'normal'}`;
       let art=node.querySelector('.tile-art');
       if(!art) { art=document.createElement('span'); art.className='tile-art'; node.appendChild(art); }
-      art.innerHTML=root.LumiArt.sprite(tile.type,`${prefix}-${mood}`,mood);
+      const delivery=tile.kind==='delivery';
+      art.innerHTML=delivery?'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="m32 8 23 12v25L32 57 9 45V20L32 8Z" fill="#f5c769" stroke="#aa792e" stroke-width="2.2" stroke-linejoin="round"/><path d="m9 20 23 12 23-12M32 32v25M21 14l23 12v13l-8-4V22" fill="none" stroke="#fff0be" stroke-width="3" stroke-linejoin="round"/><path d="M20 31v11m-5-5 5 5 5-5" fill="none" stroke="#8b642c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>':root.LumiArt.sprite(tile.type,`${prefix}-${mood}`,mood);
+      node.classList.toggle('is-delivery',delivery);node.dataset.kind=delivery?'delivery':'produce';node.dataset.deliveryId=delivery?String(tile.deliveryId||tile.id):'';
       node.querySelector('.tile-special')?.remove();
       if(tile.special) {
         const special=document.createElement('span'); special.className='tile-special';
@@ -280,6 +359,7 @@
 
     _mood(node,mood) {
       if(!node || node.dataset.mood===mood) return;
+      if(node.dataset.kind==='delivery'||node.dataset.kind==='blocker'){node.dataset.mood=mood;return;}
       const art=node.querySelector('.tile-art');
       const p=`lb${this._instance}-g${this._epoch}-${node.dataset.id}-${node.dataset.special || 'normal'}-${mood}`;
       if(art) art.innerHTML=root.LumiArt.sprite(Number(node.dataset.type),p,mood);
@@ -308,7 +388,9 @@
           node.setAttribute('aria-hidden','true'); const label=document.createElement('span'); label.className='bud-count';
           node.appendChild(label); this.budLayer.appendChild(node); this.budNodes.set(key,node);
         }
-        if(node.dataset.chapter!==String(this.chapter)) {
+        const competition=Array.isArray(snapshot.mask);node.classList.toggle('competition-floor',competition);
+        if(competition)node.querySelector('.bud-emblem')?.remove();
+        if(!competition&&node.dataset.chapter!==String(this.chapter)) {
           let emblem=node.querySelector('.bud-emblem');
           if(!emblem){emblem=document.createElement('span');emblem.className='bud-emblem';node.appendChild(emblem);}
           emblem.innerHTML=root.LumiArt.bud?.(this.chapter,`lb${this._instance}-g${this._epoch}-bud-${r}-${c}`)||'';
@@ -338,10 +420,17 @@
         }
         node.dataset.hp=String(t.hp);node.querySelector('b').textContent=t.hp>1?'2':'';
       }
-      for(const seed of snapshot.delivery||[]){
+      const physicalDelivery=Array.isArray(snapshot.deliveryExits)||snapshot.board?.some(row=>row.some(tile=>tile?.kind==='delivery'));
+      for(const seed of physicalDelivery?[]:snapshot.delivery||[]){
         const key='seed:'+seed.c;keep.add(key);let node=this.terrainNodes.get(key);
         if(!node){node=document.createElement('span');node.className='v2-delivery-marker';node.setAttribute('aria-hidden','true');node.innerHTML='<svg viewBox="0 0 30 30"><path d="M15 4Q26 15 22 23c-3 6-11 6-14 0Q4 15 15 4Z" fill="#f1c569" stroke="#b47f38" stroke-width="2"/><path d="M15 18V8m0 7 6-4" stroke="#6e8f47" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M11 22l4 4 4-4" fill="none" stroke="#fff5d0" stroke-width="2" stroke-linecap="round"/></svg><b></b>';node.style.left='calc(var(--step) * '+seed.c+' + 2px)';this.terrainLayer.appendChild(node);this.terrainNodes.set(key,node);}
         node.style.top='calc(var(--step) * '+seed.r+' + 2px)';node.dataset.row=String(seed.r);node.dataset.column=String(seed.c);node.classList.toggle('delivered',seed.r===this.rows-1);node.querySelector('b').textContent=seed.r===this.rows-1?'✓':String(this.rows-1-seed.r);
+      }
+      for(const exit of snapshot.deliveryGoal>0&&snapshot.deliveryRemaining>0?snapshot.deliveryExits||[]:[]){
+        if(!this._active(exit))continue;
+        const key='exit:'+exit.r+':'+exit.c;keep.add(key);let node=this.terrainNodes.get(key);
+        if(!node){node=document.createElement('span');node.className='competition-delivery-exit';node.setAttribute('aria-hidden','true');node.innerHTML='<svg viewBox="0 0 24 12"><path d="m5 3 7 6 7-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';this.terrainLayer.appendChild(node);this.terrainNodes.set(key,node);}
+        node.style.left='calc(var(--step) * '+exit.c+')';node.style.top='calc(var(--step) * '+exit.r+')';
       }
       for(let r=0;r<this.rows;r++)for(let c=0;c<this.cols;c++){
         if(!snapshot.traps?.[r]?.[c])continue;
@@ -367,6 +456,8 @@
       if(!snapshot?.board || this._disposed) return;
       const epoch=this._epoch,keep=new Set(),pending=[],newCounts=Array(this.cols).fill(0);
       this._renderVersion++; this.snapshot=snapshot;
+      this._renderMask(snapshot);this._renderBlockers(snapshot);
+      const refillStarts=this._refillStarts(snapshot);
       for(let c=0;c<this.cols;c++) for(let r=0;r<this.rows;r++) {
         const tile=snapshot.board[r]?.[c]; if(tile && !this.nodes.has(tile.id)) newCounts[c]++;
       }
@@ -375,12 +466,14 @@
         keep.add(tile.id); let node=this.nodes.get(tile.id); const isNew=!node;
         const moved=isNew || Number(node.dataset.r)!==r || Number(node.dataset.c)!==c;
         if(!node) node=this._create(tile,r,c);
-        else if(Number(node.dataset.type)!==tile.type || node.dataset.special!==(tile.special || '')) this._paint(node,tile);
+        else if(Number(node.dataset.type)!==tile.type || node.dataset.special!==(tile.special || '') || node.dataset.kind!==(tile.kind==='delivery'?'delivery':'produce')) this._paint(node,tile);
         node.dataset.r=String(r); node.dataset.c=String(c);
         node.setAttribute('aria-rowindex',String(r+1)); node.setAttribute('aria-colindex',String(c+1));
         const bud=Number(snapshot.buds?.[r]?.[c]) || 0,terrain=snapshot.terrain?.[r]?.[c],duelHazard=(snapshot.duelHazards||[]).find(h=>h.r===r&&h.c===c);
         node.dataset.frozen=String(['frost','crate'].includes(terrain?.kind));
-        node.setAttribute('aria-label',(r+1)+'행 '+(c+1)+'열, '+root.LumiArt.names[tile.type]+(tile.special?', '+(specialNames[tile.special] || tile.special):'')+(bud?', 꽃봉오리 '+bud+'겹, '+(root.LumiArt.chapterBuds?.[this.chapter-1]||'새싹 봉오리'):'')+(terrain?', '+(terrain.kind==='weed'?'잡초':terrain.kind==='crate'?'상자, 교환 불가':'서리, 교환 불가')+' '+terrain.hp+'겹':'')+((snapshot.delivery||[]).some(s=>s.r===r&&s.c===c)?r===this.rows-1?', 씨앗 전달 완료':', 금빛 씨앗, 아래 '+(this.rows-1-r)+'칸 남음':'')+(snapshot.traps?.[r]?.[c]?', 덩굴 함정, 도구나 수확 아이템으로 해제':''));
+        const delivery=tile.kind==='delivery',physicalDelivery=Array.isArray(snapshot.deliveryExits);
+        const label=delivery?'운반물, 아래 화살표 출구로 내려보내세요':root.LumiArt.names[tile.type];
+        node.setAttribute('aria-label',(r+1)+'행 '+(c+1)+'열, '+label+(tile.special?', '+(specialNames[tile.special]||tile.special):'')+(bud?', '+(physicalDelivery?'바닥':'꽃봉오리')+' '+bud+'겹':'')+(terrain?', '+(terrain.kind==='weed'?'잡초':terrain.kind==='crate'?'상자, 교환 불가':'서리, 교환 불가')+' '+terrain.hp+'겹':'')+(!physicalDelivery&&(snapshot.delivery||[]).some(s=>s.r===r&&s.c===c)?r===this.rows-1?', 씨앗 전달 완료':', 금빛 씨앗, 아래 '+(this.rows-1-r)+'칸 남음':'')+(snapshot.traps?.[r]?.[c]?', 덩굴 함정, 도구로 해제':''));
         node.setAttribute('aria-disabled',String(this.disabled));
         if(duelHazard)node.setAttribute('aria-label',node.getAttribute('aria-label')+(duelHazard.kind==='vine'?', 대결 덩굴, 교환 불가, 아이템으로 해제':', 대결 서리, 교환 불가, '+(duelHazard.turns||1)+'턴 뒤 해제'));
         node.dataset.duelBlocked=String(Boolean(duelHazard));
@@ -389,9 +482,11 @@
         node.classList.toggle('selected',active); node.setAttribute('aria-selected',String(active));
         const target=this._home(node);
         if(isNew) {
+          const refill=refillStarts.get(tile.id),startRow=refill?.row??r-newCounts[c];
           const start=kind==='entry'||kind==='fall'
-            ? pose(target.x,(r-newCounts[c])*this.step-this.cellSize*.24,1,1,0,0)
+            ? pose(target.x,startRow*this.step-(refill?.segmentTop>0?0:this.cellSize*.24),1,1,0,0)
             : {...target};
+          node.dataset.spawnRow=String(startRow);node.dataset.segmentTop=String(refill?.segmentTop??0);
           this._write(node,start);
         }
         if(this.reducedMotion) {
@@ -399,7 +494,7 @@
         } else if(kind==='static' && moved) {
           this._stopTrack(node); this._write(node,target);
         } else if((kind==='entry'||kind==='fall') && moved) {
-          const delay=(isNew?Math.max(0,newCounts[c]-1-r)*11:0)+c*(kind==='entry'?5:3);
+          const delay=(isNew?(refillStarts.get(tile.id)?.delay??Math.max(0,newCounts[c]-1-r)*11):0)+c*(kind==='entry'?5:3);
           pending.push(this._motion(node,from=> {
             const flight=fallTrajectory(from,target,{delay,tilt:(c%2?1:-1)*1.8});
             return {...flight,final:target};
@@ -425,17 +520,27 @@
         }
         // Unchanged pieces retain live landing and special-creation tails.
       }
-      for(const [id,node] of [...this.nodes]) if(!keep.has(id)) {
-        this.nodes.delete(id); if(!this._retiring.has(node)) this._forget(node);
+      for(const [id,node] of [...this.nodes])if(!keep.has(id)){
+        this.nodes.delete(id);
+        const delivered=kind==='fall'&&node.dataset.kind==='delivery'&&(snapshot.deliveryHit||[]).find(hit=>hit.delivered&&String(hit.id)===node.dataset.deliveryId);
+        if(delivered&&!this.reducedMotion){
+          this._retiring.add(node);node.classList.add('retiring');node.tabIndex=-1;node.setAttribute('aria-hidden','true');
+          if(document.activeElement===node)this.board.focus({preventScroll:true});
+          const point=this._position(delivered.after,delivered.c),target=pose(point.x,point.y);
+          pending.push(this._motion(node,from=>{
+            const fall=fallTrajectory(from,target),duration=fall.flight+160;
+            this._cue(fall.flight,()=>{const center=this.center(delivered.after,delivered.c);this.fx?.shockwave?.(center.x,center.y,'#e7b955',{scale:.8});});
+            return {duration,gate:fall.flight+80,final:{...target,o:0,sx:.5,sy:.5},sample:t=>{
+              const state=fall.sample(t),fade=smooth((t-fall.flight)/160);return {...state,o:1-fade,sx:state.sx*(1-fade*.5),sy:state.sy*(1-fade*.5)};
+            },finish:()=>this._forget(node)};
+          }));
+        }else if(!this._retiring.has(node))this._forget(node);
       }
       this._renderBuds(snapshot);this._renderTerrain(snapshot);
       // ARIA ownership follows logical rows without moving live DOM elements.
-      for(let r=0;r<this.rows;r++) this.rowNodes[r].setAttribute('aria-owns',
-        snapshot.board[r].filter(Boolean).map(tile=>this.nodes.get(tile.id)?.id).filter(Boolean).join(' '));
-      if(![...this.nodes.values()].some(node=>node.tabIndex===0)) {
-        const first=this.nodes.values().next().value;
-        if(first) { first.tabIndex=0; this._focus={r:Number(first.dataset.r),c:Number(first.dataset.c)}; }
-      }
+      for(let r=0;r<this.rows;r++)this.rowNodes[r].setAttribute('aria-owns',
+        Array.from({length:this.cols},(_,c)=>this._nodeAt({r,c})?.id).filter(Boolean).join(' '));
+      this._refreshTargets();
       await Promise.all(pending);
       if(epoch!==this._epoch) return;
     }
@@ -533,6 +638,18 @@
           }));
         }
       }
+      for(const hit of event.blockerHit||[]){
+        const node=this.blockerNodes.get(hit.r+':'+hit.c);
+        if(!node)continue;
+        pending.push(this._motion(node,from=>{
+          const target=this._home(node);
+          return {duration:180,gate:130,final:target,sample:t=>{
+            const u=smooth(t/180),wave=Math.sin(Math.PI*u);
+            return {...target,x:target.x+Math.sin(t/15)*3*(1-u),sx:1+wave*.08,sy:1+wave*.08,o:hit.after?1:1-u};
+          }};
+        }));
+        this._cue(82,()=>{const center=this.center(hit.r,hit.c);this.fx?.burst?.(center.x,center.y,'#cfa56f',.8,0,6);});
+      }
       for(const [hitIndex,hit] of (event.terrainHit||[]).entries())this._cue(82,()=>{
         const point=this.center(hit.r,hit.c),color=hit.kind==='weed'?'#78aa61':hit.kind==='crate'?'#c28d58':'#75b8dc';
         if(hitIndex<6){if(hit.after)this.fx?.shockwave?.(point.x,point.y,color,{type:0,scale:.55});else this.fx?.burst?.(point.x,point.y,color,1.1,0,8);}
@@ -558,7 +675,7 @@
     }
 
     select(position) {
-      this.selected=this._inside(position)?{r:position.r,c:position.c}:null;
+      this.selected=this._canChoose(position)?{r:position.r,c:position.c}:null;
       for(const node of this.nodes.values()) {
         const active=same(this.selected,{r:Number(node.dataset.r),c:Number(node.dataset.c)});
         const was=node.classList.contains('selected'); node.classList.toggle('selected',active); node.setAttribute('aria-selected',String(active));
@@ -580,23 +697,26 @@
       for(const node of [...this.nodes.values(),...this._retiring]) node.classList.remove('special-spotlight');
     }
     _previewBlast(position) {
-      for(const node of this.nodes.values()) {
-        const active=!!(this.blastMode && position && Math.abs(Number(node.dataset.r)-position.r)<=1 && Math.abs(Number(node.dataset.c)-position.c)<=1);
-        node.classList.toggle('blast-preview',active);
+      const item=this.blastItem||(Array.isArray(this.snapshot?.mask)?'hammer':null);
+      const color=position&&this.snapshot?.board?.[position.r]?.[position.c]?.type;
+      for(const node of this._interactiveNodes()){
+        const r=Number(node.dataset.r),c=Number(node.dataset.c),dr=position?Math.abs(r-position.r):99,dc=position?Math.abs(c-position.c):99;
+        const footprint=item==='hammer'||item==='trap-tool'?dr===0&&dc===0:item==='leaf'?dr+dc<=1:item==='drill'?dc===0:item==='boomerang'?dr===0:item==='prism'?this.snapshot?.board?.[r]?.[c]?.type===color:dr<=1&&dc<=1;
+        node.classList.toggle('blast-preview',Boolean(this.blastMode&&position&&footprint&&this._active({r,c})&&node.dataset.kind!=='delivery'));
       }
     }
     showHint(move) { this.clearHints(); if(!move || this.disabled) return; this.select(null); for(const p of [move.from,move.to]) this._nodeAt(p)?.classList.add('is-hint'); }
-    setBlastMode(enabled) { this.blastMode=!!enabled; this.wrap.classList.toggle('blast-mode',this.blastMode); this._previewBlast(null); if(enabled) { this.select(null); this.clearHints(); } }
+    setBlastMode(enabled,itemId=null) { this.blastMode=!!enabled; this.blastItem=this.blastMode?itemId:null; this.wrap.classList.toggle('blast-mode',this.blastMode); this._previewBlast(null); if(enabled) { this.select(null); this.clearHints(); } this._refreshTargets(); }
     setDisabled(disabled) {
       this.disabled=!!disabled; this.board.setAttribute('aria-busy',String(this.disabled));
-      for(const node of this.nodes.values()) node.setAttribute('aria-disabled',String(this.disabled));
+      this._refreshTargets();
       if(this.disabled) { this._releasePointer('cancel'); this.clearHints(); }
     }
     focusedPosition() { return this.board.contains(document.activeElement)?this._targetPosition(document.activeElement):null; }
     focusAt(position) {
-      const node=this._nodeAt(position); if(!node) return;
+      const node=this._nodeAt(position); if(!node||!this._canChoose(position)) return;
       this._focus={r:position.r,c:position.c};
-      for(const item of this.nodes.values()) item.tabIndex=item===node?0:-1;
+      for(const item of this._interactiveNodes()) item.tabIndex=item===node?0:-1;
       node.focus({preventScroll:true});
     }
 
@@ -604,7 +724,7 @@
     _swipeTarget(press,dx,dy) {
       const p={...press.start},axis=press.axis || (Math.abs(dx)>Math.abs(dy)?'x':'y');
       if(axis==='x') p.c+=Math.sign(dx); else p.r+=Math.sign(dy);
-      return this._inside(p) && !same(p,press.start) ? p : null;
+      return this._canSwap(press.start)&&this._canSwap(p)&&!same(p,press.start)?p:null;
     }
     _clearSwapTarget() {
       for(const node of this.nodes.values()) node.classList.remove('swap-target');
@@ -667,7 +787,7 @@
       this._handlers={
         pointerdown:event=> {
           if(this.disabled || this.pointer || event.isPrimary===false || event.button!==0) return;
-          const p=this._targetPosition(event.target);if(!p)return;
+          const p=this._targetPosition(event.target);if(!p||!this._canChoose(p))return;
           event.preventDefault();this._interact(p,'pointer');if(this.disabled)return;
           if(this.blastMode)this._previewBlast(p);
           const node=this._nodeAt(p),now=clock(),rect=this.board.getBoundingClientRect();
@@ -696,7 +816,7 @@
           this._suppressClickUntil=Date.now()+350;if(this.disabled)return;
           const version=this._renderVersion,epoch=this._epoch;
           if(swipe){if(target)this.onSwap?.(press.start,target);else{this.select(null);this.onEscape?.();}}
-          else this.onChoose?.(press.start);
+          else if(this._canChoose(press.start))this.onChoose?.(press.start);
           // A controller can decline a gesture. Return any preview smoothly,
           // but never compete with a swap already accepted by the controller.
           Promise.resolve().then(()=>{
@@ -709,7 +829,7 @@
         lostpointercapture:event=>{if(this.pointer?.id===event.pointerId)this._releasePointer('cancel');},
         click:event=>{
           if(this.disabled || event.detail!==0 || Date.now()<this._suppressClickUntil)return;
-          const p=this._targetPosition(event.target);if(!p)return;
+          const p=this._targetPosition(event.target);if(!p||!this._canChoose(p))return;
           event.preventDefault();this._interact(p,'assistive');if(!this.disabled)this.onChoose?.(p);
         },
         keydown:event=>{
@@ -719,21 +839,22 @@
           if(!directions[event.key]&&!activation&&event.key!=='Escape')return;
           event.preventDefault();if(this.disabled)return;
           if(activation){
+            if(!this._canChoose(p))return;
             this._suppressClickUntil=Date.now()+500;if(event.repeat)return;
             this._interact(p,'keyboard');if(!this.disabled)this.onChoose?.(p);return;
           }
           this._interact(p,'keyboard');if(this.disabled)return;
           if(event.key==='Escape'){this.select(null);this.setBlastMode(false);this.onEscape?.();return;}
-          const [dr,dc]=directions[event.key],target={r:clamp(p.r+dr,0,this.rows-1),c:clamp(p.c+dc,0,this.cols-1)};
-          if(event.shiftKey&&!this.blastMode){if(!same(p,target)&&!event.repeat)this.onSwap?.(p,target);}
-          else this.focusAt(target);
+          const [dr,dc]=directions[event.key];let target={r:p.r+dr,c:p.c+dc};
+          if(event.shiftKey&&!this.blastMode){if(this._canSwap(p)&&this._canSwap(target)&&!event.repeat)this.onSwap?.(p,target);}
+          else{while(this._inside(target)&&!this._canChoose(target))target={r:target.r+dr,c:target.c+dc};if(this._inside(target))this.focusAt(target);}
         },
         keyup:event=>{
           if(event.key==='Enter'||event.key===' '||event.key==='Spacebar'){event.preventDefault();this._suppressClickUntil=Date.now()+150;}
         },
         focusin:event=>{
           const p=this._targetPosition(event.target);if(!p)return;this._focus=p;
-          for(const node of this.nodes.values())node.tabIndex=node===event.target?0:-1;
+          for(const node of this._interactiveNodes())node.tabIndex=node===event.target?0:-1;
         }
       };
       for(const [name,handler]of Object.entries(this._handlers))this.board.addEventListener(name,handler);
@@ -745,6 +866,7 @@
       for(const node of [...this._tracks.keys()])this._stopTrack(node);
       for(const node of this.nodes.values())node.remove();this.nodes.clear();
       for(const node of this.budNodes.values())node.remove();this.budNodes.clear();
+      for(const node of this.blockerNodes.values())node.remove();this.blockerNodes.clear();
       for(const node of this.terrainNodes.values())node.remove();this.terrainNodes.clear();
       for(const node of this._retiring)node.remove();this._retiring.clear();
       this._states.clear();this._cues.clear();

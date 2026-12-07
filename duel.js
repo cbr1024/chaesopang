@@ -1,12 +1,12 @@
 /* Turn-based practice against a deterministic computer opponent.
- * This module never claims online matchmaking or spends garden inventory. */
+ * Practice uses equal round supplies and preserves historical saved rules. */
 (function(root,factory){
   const api=factory(typeof module==='object'&&module.exports?require('./engine-v2.js'):root.LumiEngineV2);
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(root)root.LumiDuel=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(E){
   'use strict';
-  const TURN_LIMIT=15,VERSION=1;
+  const TURN_LIMIT=15,VERSION=1,REVISION='cpu-duel-2';
   const ITEM_IDS=['leaf','drill','prism','bomb','boomerang','hammer'];
   const SIDES=['player','opponent'],ATTACKS=['vine','frost','shield'];
   const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -14,19 +14,20 @@
   const point=p=>p&&integer(p.r,0,5)&&integer(p.c,0,5);
   const equal=(a,b)=>a.r===b.r&&a.c===b.c;
   const hash=value=>{let n=2166136261;for(const c of String(value))n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;return n;};
-  const stock=type=>Object.fromEntries([...ITEM_IDS.map((id,i)=>[id,i===type?2:0]),['trap-tool',4],['vine',2],['frost',1],['shield',1]]);
-  const initialSide=type=>({type,supplies:stock(type),shield:0,hazards:[],pending:[],attackSerial:0});
+  const stock=(type,rulesRevision)=>Object.fromEntries([...ITEM_IDS.map((id,i)=>[id,(rulesRevision===REVISION?id==='hammer':i===type)?2:0]),['trap-tool',4],['vine',2],['frost',1],['shield',1]]);
+  const initialSide=(type,rulesRevision)=>({type,supplies:stock(type,rulesRevision),shield:0,hazards:[],pending:[],attackSerial:0});
   const newGame=(seed,type)=>new E.Game({rows:6,cols:6,types:6,moves:TURN_LIMIT,target:1000000000000,requireScore:true,seed,buddy:{type,tier:1},rulesRevision:E.CULTIVATION_REVISION});
 
   class Duel{
-    // New matches use the same friend and supplies on both sides. Explicit
-    // historical opponent types remain supported when old rounds are restored.
+    // New matches share neutral engine parameters and common tools. Historical
+    // saved matches restore their exact original parameters in fromState.
     constructor({seed,type=0,opponentType=type}={}){
-      if(!integer(type,0,5)||!integer(opponentType,0,5))throw new TypeError('Invalid duel character');
+      if(!integer(type,0,5)||!integer(opponentType,0,5))throw new TypeError('Invalid duel player');
       this.seed=seed===undefined?'cpu-'+Date.now()+'-'+Math.floor(Math.random()*0xffffffff):seed;
       if(!(typeof this.seed==='string'&&this.seed.length>0&&this.seed.length<=128||typeof this.seed==='number'&&Number.isFinite(this.seed)))throw new TypeError('Invalid duel seed');
-      this.playerGame=newGame(this.seed,type);this.opponentGame=newGame(this.seed,opponentType);
-      this.sides={player:initialSide(type),opponent:initialSide(opponentType)};
+      this.rulesRevision=REVISION;
+      this.playerGame=newGame(this.seed,0);this.opponentGame=newGame(this.seed,0);
+      this.sides={player:initialSide(0,REVISION),opponent:initialSide(0,REVISION)};
       this.lastOpponentAction=null;
       this.endedReason=null;
     }
@@ -40,32 +41,34 @@
     _event(side,kind,extra={}){return {kind,...this._game(side).snapshot(),duelHazards:this._hazards(side),...extra};}
 
     snapshot(){
-      const sideSnapshot=side=>({type:this.sides[side].type,score:this._game(side).score,turnsLeft:this._game(side).moves,supplies:{...this.sides[side].supplies},shield:this.sides[side].shield});
+      const sideSnapshot=side=>({type:this.sides[side].type,itemId:this.rulesRevision===REVISION?'hammer':ITEM_IDS[this.sides[side].type],score:this._game(side).score,turnsLeft:this._game(side).moves,supplies:{...this.sides[side].supplies},shield:this.sides[side].shield});
       const result=this.finished?{outcome:this.playerGame.score>this.opponentGame.score?'win':this.playerGame.score<this.opponentGame.score?'loss':'draw',playerScore:this.playerGame.score,opponentScore:this.opponentGame.score}:null;
-      return {mode:'cpu',opponentLabel:'컴퓨터 친구',turn:this._turn('player'),totalTurns:TURN_LIMIT,remainingTurns:this.playerGame.moves,finished:this.finished,result,...(this.endedReason?{endedReason:this.endedReason}:{}),
+      return {mode:'cpu',opponentLabel:'컴퓨터',turn:this._turn('player'),totalTurns:TURN_LIMIT,remainingTurns:this.playerGame.moves,finished:this.finished,result,...(this.endedReason?{endedReason:this.endedReason}:{}),
         player:sideSnapshot('player'),opponent:sideSnapshot('opponent'),playerHazards:this._hazards('player'),opponentHazards:this._hazards('opponent'),
         pending:{player:copy(this.sides.player.pending),opponent:copy(this.sides.opponent.pending)},lastOpponentAction:this.lastOpponentAction?copy(this.lastOpponentAction):null};
     }
 
     exportState(){
-      return {version:VERSION,mode:'cpu',seed:this.seed,playerGame:this.playerGame.exportState(),opponentGame:this.opponentGame.exportState(),sides:copy(this.sides),lastOpponentAction:this.lastOpponentAction?copy(this.lastOpponentAction):null,...(this.endedReason?{endedReason:this.endedReason}:{})};
+      return {version:VERSION,mode:'cpu',...(this.rulesRevision?{rulesRevision:this.rulesRevision}:{}),seed:this.seed,playerGame:this.playerGame.exportState(),opponentGame:this.opponentGame.exportState(),sides:copy(this.sides),lastOpponentAction:this.lastOpponentAction?copy(this.lastOpponentAction):null,...(this.endedReason?{endedReason:this.endedReason}:{})};
     }
 
     static fromState(data){
       const fail=message=>{throw new TypeError('Invalid duel save: '+message);};
       if(!data||data.version!==VERSION||data.mode!=='cpu')fail('version');
+      if(data.rulesRevision!==undefined&&data.rulesRevision!==REVISION)fail('rules');
       if(data.endedReason!==undefined&&data.endedReason!=='time')fail('end reason');
       if(!(typeof data.seed==='string'&&data.seed.length>0&&data.seed.length<=128||typeof data.seed==='number'&&Number.isFinite(data.seed)))fail('seed');
-      const duel=Object.create(Duel.prototype);duel.seed=data.seed;duel.endedReason=data.endedReason||null;
+      const duel=Object.create(Duel.prototype);duel.seed=data.seed;duel.endedReason=data.endedReason||null;duel.rulesRevision=data.rulesRevision||null;
       duel.playerGame=E.Game.fromState(data.playerGame);duel.opponentGame=E.Game.fromState(data.opponentGame);
       if(duel.playerGame.moves!==duel.opponentGame.moves)fail('unequal turns');
       duel.sides={};
       for(const side of SIDES){
         const value=data.sides?.[side],g=duel._game(side);
         if(!value||!integer(value.type,0,5)||!integer(value.shield,0,1)||!integer(value.attackSerial,0,3))fail('side');
+        if(duel.rulesRevision===REVISION&&value.type!==0)fail('neutral player');
         if(g.seed!==data.seed||g.rows!==6||g.cols!==6||g.types!==6||g.initialMoves!==TURN_LIMIT||g.target!==1000000000000||g.buddy.type!==value.type||g.buddy.tier!==1||g.rulesRevision!==E.CULTIVATION_REVISION||!g.requireScore||g.objectives.length||g.budsGoal||g.trapGoal||g._initialDelivery.length||Object.values(g.terrainGoal).some(Boolean))fail('game rules');
-        const supplies={};for(const [id,max] of Object.entries(stock(value.type))){if(!integer(value.supplies?.[id],0,max))fail('supplies');supplies[id]=value.supplies[id];}
-        const spent=Object.entries(stock(value.type)).reduce((n,[id,max])=>n+max-supplies[id],0);
+        const supplies={};for(const [id,max] of Object.entries(stock(value.type,duel.rulesRevision))){if(!integer(value.supplies?.[id],0,max))fail('supplies');supplies[id]=value.supplies[id];}
+        const spent=Object.entries(stock(value.type,duel.rulesRevision)).reduce((n,[id,max])=>n+max-supplies[id],0);
         if(spent>duel._turn(side)||value.attackSerial!==3-supplies.vine-supplies.frost||value.shield&&supplies.shield)fail('action counters');
         if(!Array.isArray(value.hazards)||value.hazards.length>6||!Array.isArray(value.pending)||value.pending.length>3)fail('hazards');
         const seen=new Set(),hazards=value.hazards.map(h=>{
@@ -162,7 +165,7 @@
       else if([3,7,11].includes(turn)){
         const id=turn===7?'frost':'vine';if(own.supplies[id]&&this.playerGame.moves>1)action={kind:'attack',id};
       }
-      const item=ITEM_IDS[own.type];
+      const item=this.rulesRevision===REVISION?'hammer':ITEM_IDS[own.type];
       if(!action&&[5,10].includes(turn)&&own.supplies[item]){
         let target={r:0,c:0},best=-1;
         for(let r=0;r<6;r++)for(let c=0;c<6;c++){
@@ -215,5 +218,5 @@
   const create=options=>new Duel(options);
   const fromState=value=>Duel.fromState(value);
   const normalize=value=>{try{return fromState(value).exportState();}catch{return null;}};
-  return Object.freeze({Duel,create,fromState,normalize,TURN_LIMIT,VERSION});
+  return Object.freeze({Duel,create,fromState,normalize,TURN_LIMIT,VERSION,REVISION});
 });
