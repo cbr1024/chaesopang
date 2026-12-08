@@ -5,7 +5,7 @@
 .board[data-competition="true"] .board-cell.has-blocker{background:#e9d9bd!important;box-shadow:inset 0 0 0 1px #d2be9c}
 .board[data-competition="true"] .tile.is-delivery .tile-art{animation:none;filter:drop-shadow(0 2px 1px #765c2d20)}
 .board[data-competition="true"] .tile.is-delivery .tile-art svg{width:100%;height:100%}
-.competition-blocker{position:absolute;inset:0 auto auto 0;display:block;width:var(--cell);height:var(--cell);min-width:0!important;min-height:0!important;padding:0;border:0;border-radius:10px;background:transparent;transform-origin:center;touch-action:none;cursor:default;z-index:3}
+.competition-blocker{position:absolute;inset:0 auto auto 0;display:block;width:var(--cell);height:var(--cell);min-width:0!important;min-height:0!important;padding:0;border:0;border-radius:10px;background:transparent;transform-origin:center;touch-action:none;cursor:help;z-index:3}
 .competition-blocker>svg{display:block;width:100%;height:100%;pointer-events:none}
 .competition-blocker>b{position:absolute;right:4px;bottom:4px;display:grid;place-items:center;width:15px;height:15px;border:1px solid #9c7545;border-radius:5px;background:#fff3d9;color:#76562d;font:750 10px/1 system-ui;pointer-events:none}
 .competition-blocker[data-hp="1"]>b{background:#f7e7c7}
@@ -22,3 +22,17 @@
 .board[data-competition="true"] .bud.competition-floor::before,.board[data-competition="true"] .bud.competition-floor::after{display:none}
 .board[data-competition="true"] .bud.competition-floor.double{border-color:#c9a950;background:#edd88890}
 .board[data-competition="true"] .bud.competition-floor .bud-count{color:#806329;font-size:11px;font-weight:800}
+/* Produce silhouettes, a burst emblem and a separate count survive small cells. */
+.competition-crate-art .produce-character{overflow:visible}
+.competition-crate-art *{animation:none!important}
+.competition-blocker[data-release="burst"]>b{border-color:#8553a5;background:#fff4df;color:#633b7a}
+.board[data-competition="true"] .competition-blocker[data-floor]::after,.board[data-competition="true"] .v2-terrain[data-floor]::after{content:attr(data-floor);position:absolute;left:2px;bottom:2px;display:grid;place-items:center;width:14px;height:14px;box-sizing:border-box;border:2px solid #c49b37;border-radius:4px;background:#ffe7a0;box-shadow:inset 0 0 0 1px #fff5ce;color:#725824;font:800 9px/1 system-ui}
+
+/* Stateful boxes expose both the next action and the break result in one cell. */
+.competition-blocker[data-charge]:not([data-charge=""])>b{top:3px;bottom:auto;right:3px;width:24px;height:14px;border-color:#426b9c;background:#f3f7ff;color:#315b88;font-size:9px;letter-spacing:-.1px}
+.competition-blocker[data-charge="1"]>b{background:#315f98;color:#fff3bf}
+.competition-blocker[data-contents="row"]>b{border-color:#be8c2e;background:#fff1bf;color:#83530e}
+.competition-blocker[data-contents="frost"]>b{border-color:#6eacd0;background:#e2f5ff;color:#326b94}
+/* The crate owns a separate floor badge; a yellow overlay must not wash out its rule. */
+.board[data-competition="true"] .bud.competition-floor[data-covered="true"]{visibility:hidden}
+

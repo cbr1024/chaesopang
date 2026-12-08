@@ -1,5 +1,5 @@
 /* VeggiePang competition engine — separate, deterministic score rules.
- * State schema 5: shaped boards, solid blockers and physical delivery pieces. */
+ * State schema 5 remains replay-compatible; schema 6 adds stateful obstacles. */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
   const api = factory(node ? require('./rewards.js') : root.LumiRewards);
@@ -16,8 +16,9 @@
   const color = tile => tile && tile.kind!=='delivery' && tile.special !== 'rainbow' ? tile.type : null;
   const copyBoard = board => board.map(row => row.map(cloneTile));
 
-  const STATE_VERSION = 5;
-  const LEGACY_STATE_VERSION = 2;
+  const STATE_VERSION = 6;
+  const LEGACY_STATE_VERSION = 5;
+  const isState=data=>Boolean(data&&[LEGACY_STATE_VERSION,STATE_VERSION].includes(data.version)&&data.rulesRevision==='competition-v1');
   const SPECIALS = [null, 'row', 'col', 'bomb', 'rainbow'];
   const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 
@@ -60,8 +61,12 @@
   const ITEM_IDS=Object.freeze([]);
   const TOOL_LIMITS=Object.freeze({shuffle:2,blast:2});
   const copyMask=grid=>grid.map(row=>row.slice());
-  const copyBlockers=grid=>grid.map(row=>row.map(value=>value?{kind:'crate',hp:value.hp}:null));
+  const LAYOUT_REVISION='competition-v2';
+  const copyBlocker=value=>value?{kind:'crate',hp:value.hp,...(value.color!==undefined?{color:value.color}:{}),...(value.release!==undefined?{release:value.release}:{}),...(value.charge!==undefined?{charge:value.charge}:{}),...(value.contents!==undefined?{contents:value.contents}:{})}:null;
+  const copyBlockers=grid=>grid.map(row=>row.map(copyBlocker));
   const blockerCount=grid=>grid.flat().filter(Boolean).length;
+  const latentFrostCount=grid=>grid.flat().filter(crate=>crate?.contents==='frost').length;
+  const goalTerrainCounts=(terrain,blockers,revision=REVISION)=>{const result=terrainCounts(terrain,revision);result.frost+=latentFrostCount(blockers);return result;};
   function normalizeMask(value,rows,cols){
     if(value===undefined)return Array.from({length:rows},()=>Array(cols).fill(true));
     if(!Array.isArray(value)||value.length!==rows)throw new TypeError('Invalid playable mask');
@@ -77,14 +82,16 @@
     const grid=Array.from({length:rows},()=>Array(cols).fill(null));
     if(value===undefined)return grid;
     if(!Array.isArray(value))throw new TypeError('Invalid blockers');
-    const valid=cell=>cell&&cell.kind==='crate'&&integer(cell.hp,1,2);
+    const valid=cell=>cell&&cell.kind==='crate'&&integer(cell.hp,1,3)&&(cell.color===undefined||integer(cell.color,0,11))&&(cell.release===undefined||cell.release==='burst')&&
+      (cell.charge===undefined||integer(cell.charge,0,1)&&cell.hp===1&&cell.release===undefined&&cell.contents===undefined)&&
+      (cell.contents===undefined||['row','frost'].includes(cell.contents)&&cell.release===undefined&&cell.charge===undefined);
     if(value.length&&Array.isArray(value[0])){
       if(value.length!==rows||value.some(row=>!Array.isArray(row)||row.length!==cols||row.some(cell=>cell!==null&&!valid(cell))))throw new TypeError('Invalid blocker grid');
       return copyBlockers(value);
     }
     for(const cell of value){
       if(!valid(cell)||!integer(cell.r,0,rows-1)||!integer(cell.c,0,cols-1)||grid[cell.r][cell.c])throw new TypeError('Invalid blocker cell');
-      grid[cell.r][cell.c]={kind:'crate',hp:cell.hp};
+      grid[cell.r][cell.c]=copyBlocker(cell);
     }
     return grid;
   }
@@ -210,6 +217,8 @@
       this.types = options.types ?? 6;
       if (![this.rows, this.cols].every(n => Number.isInteger(n) && n >= 3 && n <= 12)) throw new RangeError('Board dimensions must be integers from 3 to 12.');
       if (!Number.isInteger(this.types) || this.types < 3 || this.types > 12) throw new RangeError('Use 3–12 tile types.');
+      this.layoutRevision=options.layoutRevision;
+      if(this.layoutRevision!==undefined&&this.layoutRevision!==LAYOUT_REVISION)throw new TypeError('Unknown competition content revision');
       this.level=options.id??options.level??1;
       if(!integer(this.level,1,1000000))throw new RangeError('Invalid competition level');
       this.mask=normalizeMask(options.mask,this.rows,this.cols);
@@ -222,7 +231,7 @@
       this.initialMoves = this.moves;
       this.scoringVersion = options.scoringVersion ?? Rewards.SCORING_VERSION;
       if (this.scoringVersion!==Rewards.SCORING_VERSION) throw new TypeError('Unsupported V2 scoring version.');
-      this._schemaVersion = this.scoringVersion === 2 ? LEGACY_STATE_VERSION : STATE_VERSION;
+      this._schemaVersion = this.layoutRevision===LAYOUT_REVISION ? STATE_VERSION : LEGACY_STATE_VERSION;
       this.buddy = Rewards.normalizeBuddy(this.scoringVersion === 2 ? undefined : options.buddy);
       if (this.buddy.type!==0||this.buddy.tier!==1) throw new TypeError('Competition uses identical neutral scoring.');
       this.perks = Rewards.perks(this.buddy, this.target);
@@ -239,7 +248,7 @@
       this.terrain=normalizeTerrain(options.terrain,this.rows,this.cols);
       if(this.terrain.flat().some(t=>t?.kind==='crate'))throw new TypeError('Solid crates belong in blockers.');
       this._initialTerrain=copyTerrain(this.terrain);
-      this.terrainGoal=terrainCounts(this._initialTerrain,this.rulesRevision);
+      this.terrainGoal=goalTerrainCounts(this._initialTerrain,this._initialBlockers,this.rulesRevision);
       this.delivery=normalizeDelivery(options.delivery,this.rows,this.cols,true);
       this._initialDelivery=this.delivery.map(s=>({...s}));
       this.deliveryExits=normalizeExits(options.deliveryExits,this.mask,this.rows,this.cols);
@@ -286,13 +295,21 @@
       for(let r=0;r<this.rows;r++)for(let c=0;c<this.cols;c++){
         if(!this.mask[r][c]&&(this.buds[r][c]||this.terrain[r][c]||this.traps[r][c]||this.blockers[r][c]))throw new TypeError('An absent cell cannot contain a goal or obstacle');
         if(!this.mask[r][c]&&(this._initialBuds[r][c]||this._initialTerrain[r][c]||this._initialTraps[r][c]||this._initialBlockers[r][c]))throw new TypeError('Initial goals require playable cells');
-        if(this._initialBlockers[r][c]&&(this._initialTerrain[r][c]||this._initialBuds[r][c]||this._initialTraps[r][c]))throw new TypeError('A solid blocker cannot overlap another goal');
+        const advanced=this.layoutRevision===LAYOUT_REVISION,initial=this._initialBlockers[r][c];
+        if(initial&&(this._initialTerrain[r][c]||!advanced&&this._initialBuds[r][c]||this._initialTraps[r][c]))throw new TypeError('A solid blocker cannot overlap another goal');
+        for(const crate of [initial,this.blockers[r][c]])if(crate){
+          if(!advanced&&(crate.hp>2||crate.color!==undefined||crate.release!==undefined||crate.charge!==undefined||crate.contents!==undefined))throw new TypeError('Advanced blockers require the current layout revision');
+          if(crate.color!==undefined&&!integer(crate.color,0,this.types-1))throw new TypeError('Crate color is not available in this board');
+        }
+        if(initial?.charge!==undefined&&initial.charge!==0)throw new TypeError('An authored charge crate must start empty');
+        if(this.blockers[r][c]&&this.terrain[r][c])throw new TypeError('A solid blocker cannot contain exposed terrain');
         if(this.mask[r][c]&&!this.blockers[r][c])available++;
       }
       if(available<6)throw new RangeError('Too few available cells');
+      if(this.layoutRevision===LAYOUT_REVISION&&this._initialTerrain.flat().filter(t=>t?.kind==='frost').length+latentFrostCount(this._initialBlockers)>Math.floor(this.rows*this.cols/4))throw new RangeError('Too many future frozen cells');
       for(const piece of this._initialDelivery){
         if(!this._inside(piece)||this._initialBlockers[piece.r][piece.c]||this._initialTerrain[piece.r][piece.c])throw new TypeError('A delivery piece needs an open starting cell');
-        if(!this.deliveryExits.some(exit=>exit.c===piece.c&&exit.r>piece.r&&Array.from({length:exit.r-piece.r+1},(_,i)=>{const r=piece.r+i;return this.mask[r][piece.c]&&!this._initialBlockers[r][piece.c]&&this._initialTerrain[r][piece.c]?.kind!=='frost';}).every(Boolean)))throw new TypeError('A delivery piece needs a continuous open exit path');
+        if(!this.deliveryExits.some(exit=>exit.c===piece.c&&exit.r>piece.r&&Array.from({length:exit.r-piece.r+1},(_,i)=>{const r=piece.r+i;return this.mask[r][piece.c]&&(this.layoutRevision===LAYOUT_REVISION||!this._initialBlockers[r][piece.c]&&this._initialTerrain[r][piece.c]?.kind!=='frost');}).every(Boolean)))throw new TypeError('A delivery piece needs a continuous open exit path');
       }
     }
     _placeDelivery(){
@@ -312,13 +329,16 @@
     }
 
     snapshot() {
+      const remainingTerrain=goalTerrainCounts(this.terrain,this.blockers,this.rulesRevision);
+      remainingTerrain.frost+=this._pendingFrost||0;
       return {
         board: copyBoard(this.board), score: this.score, moves: this.moves, target: this.target,level:this.level,
+        ...(this.layoutRevision?{layoutRevision:this.layoutRevision}:{}),
         mask:copyMask(this.mask),blockers:copyBlockers(this.blockers),blockersGoal:blockerCount(this._initialBlockers),blockersRemaining:blockerCount(this.blockers),tools:{...this.tools},deliveryExits:this.deliveryExits.map(p=>({...p})),
         won: this.won, over: this.over, combo: this.combo, requireScore: this.requireScore,
         collected: this.collected.slice(), objectives: this.objectives.map(objective => ({ ...objective, current: this.collected[objective.type] })),
         buds: this.buds.map(row => row.slice()), budsGoal: this.budsGoal, bloomed: this.bloomed,
-        terrain:copyTerrain(this.terrain),terrainGoal:{...this.terrainGoal},terrainRemaining:terrainCounts(this.terrain,this.rulesRevision),rulesRevision:this.rulesRevision,
+        terrain:copyTerrain(this.terrain),terrainGoal:{...this.terrainGoal},terrainRemaining:remainingTerrain,rulesRevision:this.rulesRevision,
         ...(hasDelivery(this.rulesRevision)?{delivery:this.delivery.map(s=>({...s})),deliveryGoal:this._initialDelivery.length,deliveryRemaining:deliveryRemaining(this.delivery,this.rows)}:{}),
         ...(this.rulesRevision===CULTIVATION_REVISION?{traps:copyTraps(this.traps),trapGoal:this.trapGoal,trapsRemaining:countTraps(this.traps),trapTools:this.trapTools,awaitingTrapTools:this._awaitingTrapTools()}:{}),
         feverCharge: this.feverCharge, feverTurns: this.feverTurns, stars: this.stars,
@@ -338,7 +358,7 @@
     _puzzleGoalsMet() {
       const collectionDone = this.objectives.every(objective => this.collected[objective.type] >= objective.target);
       const budsDone = this.bloomed >= this.budsGoal;
-      const terrainDone=this.terrain.every(row=>row.every(t=>!t));
+      const terrainDone=!this._pendingFrost&&this.terrain.every(row=>row.every(t=>!t));
       const deliveryDone=deliveryRemaining(this.delivery,this.rows)===0;
       const scoreRequired = this.requireScore || (!this.objectives.length && !this.budsGoal && !Object.values(this.terrainGoal).some(Boolean)&&!this._initialDelivery.length&&!this.trapGoal&&!blockerCount(this._initialBlockers));
       return collectionDone && budsDone && terrainDone && deliveryDone && !blockerCount(this.blockers) && (!scoreRequired || this.score >= this.target);
@@ -369,17 +389,18 @@
         seed: this.seed, rngState: this._random.getState(), uid: this._uid
       };
       // Competition saves never reinterpret a campaign checkpoint.
-      if (this._schemaVersion === STATE_VERSION) Object.assign(data, {
+      if ([STATE_VERSION,LEGACY_STATE_VERSION].includes(this._schemaVersion)) Object.assign(data, {
         scoringVersion: this.scoringVersion, buddy: { ...this.buddy },
         scoreBreakdown: { ...this._scoreParts }
       });
+      if(this.layoutRevision)data.layoutRevision=this.layoutRevision;
       Game.fromState(data);
       return data;
     }
 
     static fromState(data) {
       const fail=message=>{throw new TypeError(`Invalid competition save: ${message}`);};
-      if(!data||typeof data!=='object'||Array.isArray(data)||data.version!==STATE_VERSION||data.rulesRevision!==REVISION)fail('unsupported version');
+      if(!data||typeof data!=='object'||Array.isArray(data)||!isState(data)||(data.version===STATE_VERSION)!==(data.layoutRevision===LAYOUT_REVISION))fail('unsupported version');
       if(!integer(data.rows,3,12)||!integer(data.cols,3,12)||!integer(data.types,3,12)||!integer(data.level,1,1000000))fail('dimensions/level');
       if(!integer(data.initialMoves,0,10000)||!integer(data.moves,0,data.initialMoves)||!integer(data.target,1,1000000000000))fail('moves/target');
       if(!integer(data.score,0,Number.MAX_SAFE_INTEGER)||!integer(data.combo,0,65)||!integer(data.uid,1,1000000000))fail('score/counter');
@@ -389,10 +410,12 @@
       if(!integer(data.feverCharge,0,100)||!integer(data.feverTurns,0,3)||(data.feverTurns>0?data.feverCharge!==100:data.feverCharge===100))fail('fever state');
       if(!data.tools||typeof data.tools!=='object'||Object.keys(data.tools).length!==2||!integer(data.tools.shuffle,0,TOOL_LIMITS.shuffle)||!integer(data.tools.blast,0,TOOL_LIMITS.blast))fail('tool stock');
       const game=Object.create(Game.prototype);
-      Object.assign(game,{rows:data.rows,cols:data.cols,types:data.types,level:data.level,initialMoves:data.initialMoves,moves:data.moves,target:data.target,_schemaVersion:STATE_VERSION,rulesRevision:REVISION,scoringVersion:data.scoringVersion,requireScore:data.requireScore,tools:{...data.tools}});
+      Object.assign(game,{rows:data.rows,cols:data.cols,types:data.types,level:data.level,initialMoves:data.initialMoves,moves:data.moves,target:data.target,_schemaVersion:data.version,rulesRevision:REVISION,scoringVersion:data.scoringVersion,requireScore:data.requireScore,tools:{...data.tools}});
       if(game.scoringVersion!==Rewards.SCORING_VERSION)fail('scoring version');
       if(!data.buddy||data.buddy.type!==0||data.buddy.tier!==1)fail('neutral scoring');
       game.buddy=Rewards.normalizeBuddy(data.buddy);game.perks=Rewards.perks(game.buddy,game.target);
+      if(data.layoutRevision!==undefined&&data.layoutRevision!==LAYOUT_REVISION)fail('content revision');
+      game.layoutRevision=data.layoutRevision;
       game.mask=normalizeMask(data.mask,game.rows,game.cols);
       if(!Array.isArray(data.mask))fail('missing playable mask');
       const grid=(name,normalize)=>{
@@ -405,7 +428,7 @@
       game.budsGoal=game._initialBuds.flat().filter(Boolean).length;game.bloomed=0;
       game._initialTerrain=grid('initialTerrain',normalizeTerrain);game.terrain=grid('terrain',normalizeTerrain);
       if(game._initialTerrain.flat().some(t=>t?.kind==='crate')||game.terrain.flat().some(t=>t?.kind==='crate'))fail('crates must be solid blockers');
-      game.terrainGoal=terrainCounts(game._initialTerrain,REVISION);
+      game.terrainGoal=goalTerrainCounts(game._initialTerrain,game._initialBlockers,REVISION);
       game._initialTraps=grid('initialTraps',normalizeTraps);game.traps=grid('traps',normalizeTraps);
       game.trapGoal=countTraps(game._initialTraps);game.trapTools=data.trapTools;
       if(!integer(game.trapTools,0,game.trapGoal)||game.trapTools!==countTraps(game.traps))fail('trap tools');
@@ -422,12 +445,16 @@
       const collectedTotal=game.collected.reduce((sum,n)=>sum+n,0);
       let weedHits=0,frostHits=0,budHits=0;
       for(let r=0;r<game.rows;r++)for(let c=0;c<game.cols;c++){
-        const initial=game._initialTerrain[r][c],current=game.terrain[r][c];
-        if(current&&(!initial||initial.kind!==current.kind||current.hp>initial.hp))fail('terrain increased or changed');
-        if(initial){const delta=initial.hp-(current?.hp||0);if(initial.kind==='weed')weedHits+=delta;else frostHits+=delta;}
         const initialBlocker=game._initialBlockers[r][c],blocker=game.blockers[r][c];
-        if(blocker&&(!initialBlocker||blocker.hp>initialBlocker.hp))fail('blockers increased');
+        const initial=game._initialTerrain[r][c],current=game.terrain[r][c];
+        const emergedFrost=game.layoutRevision===LAYOUT_REVISION&&initialBlocker?.contents==='frost'&&!blocker;
+        const expectedTerrain=initial||(emergedFrost?{kind:'frost',hp:1}:null);
+        if(current&&(!expectedTerrain||expectedTerrain.kind!==current.kind||current.hp>expectedTerrain.hp))fail('terrain increased or changed');
+        if(expectedTerrain){const delta=expectedTerrain.hp-(current?.hp||0);if(expectedTerrain.kind==='weed')weedHits+=delta;else frostHits+=delta;}
+        if(blocker&&(!initialBlocker||blocker.hp>initialBlocker.hp||blocker.color!==initialBlocker.color||blocker.release!==initialBlocker.release||blocker.contents!==initialBlocker.contents||(blocker.charge!==undefined)!==(initialBlocker.charge!==undefined)))fail('blockers increased or changed');
+        if(game.layoutRevision===LAYOUT_REVISION&&game.moves===game.initialMoves&&game.tools.blast===TOOL_LIMITS.blast&&((blocker?.hp||0)!==(initialBlocker?.hp||0)||(blocker?.charge||0)>0))fail('blocker changed without a hit');
         if(game.buds[r][c]>game._initialBuds[r][c])fail('bud layers increased');
+        if(game.layoutRevision===LAYOUT_REVISION&&blocker&&game.buds[r][c]!==game._initialBuds[r][c])fail('covered bud changed');
         budHits+=game._initialBuds[r][c]-game.buds[r][c];
         if(game._initialBuds[r][c]&&!game.buds[r][c])game.bloomed++;
         if(game.traps[r][c]&&!game._initialTraps[r][c])fail('traps increased');
@@ -568,11 +595,15 @@
           value+=kind==='frost'?22:kind==='crate'?24:16;
           // 가장자리의 겹서리는 접근 방향이 적으므로 맞힐 수 있을 때 먼저 안내합니다.
           const atEdge=r===0||r===this.rows-1||c===0||c===this.cols-1;
-          if(kind==='frost'&&atEdge&&this._initialTerrain[r][c].hp>1)value+=26;
+          if(kind==='frost'&&atEdge&&(this._initialTerrain[r][c]?.hp||1)>1)value+=26;
         }
         const unique=new Set(terrainPoints.filter(p=>this._inside(p)).map(key));
         for(const s of this.delivery.filter(s=>!s.delivered))for(let r=s.r+1;r<this.rows;r++)if(unique.has(key({r,c:s.c})))value+=25;
-        for(const p of terrainPoints)for(const q of [p,{r:p.r-1,c:p.c},{r:p.r+1,c:p.c},{r:p.r,c:p.c-1},{r:p.r,c:p.c+1}])if(this._inside(q)&&this.blockers[q.r][q.c])value+=20;
+        for(const p of terrainPoints)for(const q of [p,{r:p.r-1,c:p.c},{r:p.r+1,c:p.c},{r:p.r,c:p.c-1},{r:p.r,c:p.c+1}])if(this._inside(q)&&this.blockers[q.r][q.c]){
+          const crate=this.blockers[q.r][q.c];
+          if(crate.color!==undefined&&!first.special&&!second.special&&this.board[p.r]?.[p.c]?.type!==crate.color)continue;
+          value+=20+(crate.release==='burst'?12:0)+(crate.charge!==undefined?(crate.charge?65:14):0)+(crate.contents==='row'?16:0);
+        }
         if (first.special === 'rainbow' || second.special === 'rainbow') value += 80;
         else if (first.special || second.special) value += 40;
         this._swap(move.from, move.to);
@@ -606,6 +637,7 @@
         return { valid: false, events, reason: 'no-match' };
       }
       this.moves--;
+      this._beginObstacleAction();
       if (special) {
         const combo=this._specialCombo(a,b,first,second);
         if(combo){
@@ -629,6 +661,7 @@
       } else {
         this._cascade(events, [b, a]);
       }
+      this._endObstacleAction(events);
       this._finishTurn(events, feverWasActive);
       return { valid: true, events };
     }
@@ -689,13 +722,44 @@
       this._reshuffle(events);
     }
 
-    _clear(initial, created, events, rainbowTargets = new Map(), suppressed = new Set()) {
+    _beginObstacleAction() {
+      if(this.layoutRevision===LAYOUT_REVISION)this._chargeHits=new Set();
+    }
+
+    _endObstacleAction(events) {
+      if(!this._chargeHits)return;
+      const reset=[];
+      for(let r=0;r<this.rows;r++)for(let c=0;c<this.cols;c++){
+        const crate=this.blockers[r][c];
+        if(crate?.charge>0&&!this._chargeHits.has(key({r,c}))){reset.push({r,c,before:crate.charge,after:0});crate.charge=0;}
+      }
+      delete this._chargeHits;
+      if(reset.length)events.push(this._event('chargeReset',{reset}));
+    }
+
+    _spawnCrateContents(pending,events) {
+      if(!pending.length)return;
+      const spawns=[];
+      for(const p of pending){
+        if(this.blockers[p.r][p.c]||this.board[p.r][p.c])throw new Error('A removed crate must have an empty spawn cell');
+        const tile=this._tile();
+        if(p.contents==='row')tile.special='row';
+        else {this.terrain[p.r][p.c]={kind:'frost',hp:1};this._pendingFrost--;}
+        this.board[p.r][p.c]=tile;
+        spawns.push({...p,tile:cloneTile(tile),...(p.contents==='frost'?{terrain:{kind:'frost',hp:1}}:{})});
+      }
+      if(!this._pendingFrost)delete this._pendingFrost;
+      events.push(this._event('crateSpawn',{spawns}));
+    }
+
+    _clear(initial, created, events, rainbowTargets = new Map(), suppressed = new Set(), spawnQueue = null) {
+      const pendingSpawns=spawnQueue||[];
       const protectedCells = new Set(created.map(key));
       const queue = initial.map(p => ({ r: p.r, c: p.c }));
       const removed = new Set();
       const cells = [];
       const activated = [];
-      const blockerHits=new Map();
+      const blockerHits=new Map(),releasedCrates=[];
       for (let i = 0; i < queue.length; i++) {
         const p = queue[i];
         const id = key(p);
@@ -746,16 +810,30 @@
       }
       // Direct rays pass absent cells. Each solid crate loses at most one
       // layer per clear wave, whether hit directly or beside a matched tile.
-      for(const p of [...cells,...created])for(const q of [{r:p.r-1,c:p.c},{r:p.r+1,c:p.c},{r:p.r,c:p.c-1},{r:p.r,c:p.c+1}])if(this._inside(q)&&this.blockers[q.r][q.c])blockerHits.set(key(q),q);
+      for(const p of [...cells,...created])for(const q of [{r:p.r-1,c:p.c},{r:p.r+1,c:p.c},{r:p.r,c:p.c-1},{r:p.r,c:p.c+1}]){
+        if(!this._inside(q))continue;const crate=this.blockers[q.r][q.c];
+        // Normal neighbouring matches must match the marked vegetable. A ray,
+        // explosion or the common hammer hits a crate directly regardless of color.
+        const hitColor=this.layoutRevision===LAYOUT_REVISION&&!protectedCells.has(key(p))?color(p.tile):p.tile.type;
+        if(crate&&(crate.color===undefined||crate.color===hitColor))blockerHits.set(key(q),q);
+      }
       const blockerHit=[];
       for(const p of blockerHits.values()){
-        const before=this.blockers[p.r][p.c].hp,after=before-1;
-        this.blockers[p.r][p.c]=after?{kind:'crate',hp:after}:null;
-        blockerHit.push({...p,kind:'crate',before,after});
+        const crate=this.blockers[p.r][p.c],before=crate.hp;
+        let after=before-1,chargeAfter=crate.charge;
+        if(crate.charge!==undefined){
+          if(!this._chargeHits||this._chargeHits.has(key(p)))continue;
+          this._chargeHits.add(key(p));chargeAfter=crate.charge+1;after=chargeAfter>=2?0:1;
+        }
+        this.blockers[p.r][p.c]=after?{...copyBlocker(crate),hp:after,...(crate.charge!==undefined?{charge:chargeAfter}:{})}:null;
+        blockerHit.push({...p,kind:'crate',before,after,...(crate.color!==undefined?{color:crate.color}:{}),...(crate.release?{release:crate.release}:{}),
+          ...(crate.charge!==undefined?{chargeBefore:crate.charge,chargeAfter}:{}),...(crate.contents?{contents:crate.contents}:{})});
+        if(!after&&crate.release==='burst')releasedCrates.push({...p});
+        if(!after&&crate.contents){pendingSpawns.push({...p,contents:crate.contents});if(crate.contents==='frost')this._pendingFrost=(this._pendingFrost||0)+1;}
       }
       for (const p of cells) this.board[p.r][p.c] = null;
       for (const p of created) this.board[p.r][p.c] = cloneTile(p.tile);
-      this.combo++;
+      this.combo=this.layoutRevision===LAYOUT_REVISION?Math.min(65,this.combo+1):this.combo+1;
       const multiplier = Math.min(this.combo, 8);
       const feverMultiplier = this.feverTurns > 0 ? 2 : 1;
       const baseScoreDelta = (cells.length * 60 + created.length * 120 + activated.length * 90) * multiplier * feverMultiplier;
@@ -775,9 +853,19 @@
       }
       events.push(this._event('clear', {
         cells, created: created.map(p => ({ r: p.r, c: p.c, tile: cloneTile(p.tile) })),
-        activated, scoreDelta, baseScoreDelta, buddyScoreDelta, buddyFeverDelta, combo: this.combo, budsHit, bloomedCells, terrainHit,blockerHit,deliveryHit:[], feverMultiplier
+        activated, scoreDelta, baseScoreDelta, buddyScoreDelta, buddyFeverDelta, combo: this.combo, budsHit, bloomedCells, terrainHit,blockerHit,deliveryHit:[], feverMultiplier,
+        ...(releasedCrates.length?{releasedCrates:releasedCrates.map(p=>({...p}))}:{})
       }));
       if (startedFever) events.push(this._event('feverStart'));
+      if(releasedCrates.length){
+        const affected=new Map();for(const p of releasedCrates)for(let r=p.r-1;r<=p.r+1;r++)for(let c=p.c-1;c<=p.c+1;c++){const q={r,c};if(this._inside(q))affected.set(key(q),q);}
+        // Each released crate is already removed. A following wave can release
+        // adjacent crates, so the chain is finite and each one explodes once.
+        this._clear([...affected.values()],[],events,new Map(),new Set(),pendingSpawns);
+      }
+      // New contents survive all waves in this clearing group; gravity and a
+      // subsequent cascade may then interact with the now-visible new block.
+      if(spawnQueue===null)this._spawnCrateContents(pendingSpawns,events);
     }
 
     // A delivery piece has a display type, but no match color. Hint previews
@@ -895,9 +983,9 @@
       if(!this.tools.blast)return {valid:false,events:[],reason:'no-tools'};
       if(!this._inside(position)||this.board[position.r][position.c]?.kind==='delivery')return {valid:false,events:[],reason:'invalid-target'};
       if(!this.blockers[position.r][position.c]&&!this.board[position.r][position.c])return {valid:false,events:[],reason:'invalid-target'};
-      const events=[];this.tools.blast--;this.combo=0;
+      const events=[];this.tools.blast--;this.combo=0;this._beginObstacleAction();
       this._clear([{r:position.r,c:position.c}],[],events);
-      this._fall(events);this._cascade(events);this._finishTurn(events);
+      this._fall(events);this._cascade(events);this._endObstacleAction(events);this._finishTurn(events);
       return {valid:true,events};
     }
 
@@ -917,6 +1005,6 @@
 
   }
 
-  return { Game, findMatches, normalizeMask, normalizeBlockers, normalizeTerrain, normalizeDelivery, normalizeTraps, ITEM_IDS, TOOL_LIMITS, REVISION, FUN_REVISION, CULTIVATION_REVISION, STATE_VERSION };
+  return { Game, findMatches, normalizeMask, normalizeBlockers, normalizeTerrain, normalizeDelivery, normalizeTraps, ITEM_IDS, TOOL_LIMITS, REVISION, FUN_REVISION, CULTIVATION_REVISION, LAYOUT_REVISION, STATE_VERSION, LEGACY_STATE_VERSION, isState };
 });
 

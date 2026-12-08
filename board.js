@@ -150,7 +150,7 @@
     _canChoose(p) {
       if(!this._active(p))return false;
       const tile=this.snapshot?.board?.[p.r]?.[p.c];
-      return Boolean(tile ? !this.blastMode||tile.kind!=='delivery' : this.blastMode&&this.blastItem!=='trap-tool'&&this.snapshot?.blockers?.[p.r]?.[p.c]);
+      return Boolean(tile ? !this.blastMode||tile.kind!=='delivery' : this.snapshot?.blockers?.[p.r]?.[p.c]&&(!this.blastMode||this.blastItem!=='trap-tool'));
     }
     _canSwap(p) {
       return Boolean(this._active(p)&&this.snapshot?.board?.[p.r]?.[p.c]
@@ -191,11 +191,20 @@
           node.dataset.r=String(r);node.dataset.c=String(c);node.dataset.kind='blocker';
           node.setAttribute('role','gridcell');node.setAttribute('aria-selected','false');node.tabIndex=-1;
           node.setAttribute('aria-rowindex',String(r+1));node.setAttribute('aria-colindex',String(c+1));
-          node.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="8" fill="#cfa56f" stroke="#8a663d" stroke-width="2"/><path d="M6 16h36M6 32h36M12 40 36 8" fill="none" stroke="#a77a47" stroke-width="4" stroke-linecap="round"/><path d="M9 8h27M8 12v23" fill="none" stroke="#f6dfb8" stroke-width="2" stroke-linecap="round"/></svg><b></b>';
+          node.innerHTML='<b aria-hidden="true"></b>';
           this.tiles.appendChild(node);this.blockerNodes.set(key,node);
         }
-        node.dataset.hp=String(blocker.hp);node.querySelector('b').textContent=String(blocker.hp);
-        node.setAttribute('aria-label',(r+1)+'행 '+(c+1)+'열, 고정 상자 '+blocker.hp+'겹, 교환 불가, 옆 매치나 망치로 제거');
+        const color=Number.isInteger(blocker.color)?String(blocker.color):'',release=blocker.release==='burst'?'burst':'',charge=Number.isInteger(blocker.charge)?String(Math.max(0,Math.min(1,blocker.charge))):'',contents=['row','frost'].includes(blocker.contents)?blocker.contents:'',signature=[color,release,charge,contents].join(':');
+        if(node.dataset.art!==signature){
+          node.querySelector('svg')?.remove();
+          node.insertAdjacentHTML('afterbegin',root.LumiArt.crate(blocker,'lb'+this._instance+'-g'+this._epoch+'-crate-'+r+'-'+c));
+          node.dataset.art=signature;
+        }
+        node.dataset.color=color;node.dataset.release=release;node.dataset.charge=charge;node.dataset.contents=contents;
+        const floor=Number(snapshot.buds?.[r]?.[c])||0;
+        if(floor)node.dataset.floor=String(floor);else delete node.dataset.floor;
+        node.dataset.hp=String(blocker.hp);node.querySelector('b').textContent=charge!==''?charge+'/2':String(blocker.hp);
+        node.setAttribute('aria-label',(r+1)+'행 '+(c+1)+'열, '+root.LumiArt.crateDescription(blocker)+(floor?', 아래 바닥 '+floor+'겹':''));
         if(!this._tracks.has(node))this._write(node,this._home(node));
       }
       for(const [key,node] of this.blockerNodes)if(!keep.has(key)){this.blockerNodes.delete(key);this._forget(node);}
@@ -390,6 +399,7 @@
           node.appendChild(label); this.budLayer.appendChild(node); this.budNodes.set(key,node);
         }
         const competition=Array.isArray(snapshot.mask);node.classList.toggle('competition-floor',competition);
+        node.dataset.covered=String(competition&&Boolean(snapshot.blockers?.[r]?.[c]));
         if(competition)node.querySelector('.bud-emblem')?.remove();
         if(!competition&&node.dataset.chapter!==String(this.chapter)) {
           let emblem=node.querySelector('.bud-emblem');
@@ -419,7 +429,9 @@
           node.dataset.kind=t.kind;
           node.innerHTML=t.kind==='crate'?'<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="3" width="24" height="24" rx="5" fill="#c38e5c" stroke="#78553d" stroke-width="1.6"/><path d="M4 10h22M4 20h22M7 24 23 6" stroke="#98623e" stroke-width="3" stroke-linecap="round"/><path d="M6 5h17M5 7v15" stroke="#f4d4a1" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="15" r="4" fill="#fff0c2" stroke="#93653c"/></svg><b></b>':t.kind==='weed'?'<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 27Q5 18 3 7q12 2 13 14Q14 7 21 2q5 13-2 22Q25 14 28 16q0 8-13 11" fill="#77a45b" stroke="#496c43" stroke-width="1.5" stroke-linejoin="round"/></svg><b></b>':'<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2v26M4 8l22 14M4 22L26 8M10 5l5 4 5-4M10 25l5-4 5 4" fill="none" stroke="#5689b1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><b></b>';
         }
-        node.dataset.hp=String(t.hp);node.querySelector('b').textContent=t.hp>1?'2':'';
+        node.dataset.hp=String(t.hp);node.querySelector('b').textContent=t.hp>1?String(t.hp):'';
+        const floor=Number(snapshot.buds?.[r]?.[c])||0;
+        if(Array.isArray(snapshot.mask)&&floor)node.dataset.floor=String(floor);else delete node.dataset.floor;
       }
       const physicalDelivery=Array.isArray(snapshot.deliveryExits)||snapshot.board?.some(row=>row.some(tile=>tile?.kind==='delivery'));
       for(const seed of physicalDelivery?[]:snapshot.delivery||[]){
@@ -505,7 +517,7 @@
           const refill=refillStarts.get(tile.id),startRow=refill?.row??r-newCounts[c];
           const start=kind==='entry'||kind==='fall'
             ? pose(target.x,startRow*this.step-(refill?.segmentTop>0?0:this.cellSize*.24),1,1,0,0)
-            : {...target};
+            : kind==='crateSpawn'?{...target,sx:.7,sy:.7,o:.35}:{...target};
           node.dataset.spawnRow=String(startRow);node.dataset.segmentTop=String(refill?.segmentTop??0);
           this._write(node,start);
         }
@@ -513,6 +525,9 @@
           this._stopTrack(node); this._write(node,target); node.classList.remove('moving');
         } else if(kind==='static' && moved) {
           this._stopTrack(node); this._write(node,target);
+        } else if(kind==='crateSpawn' && isNew) {
+          // A crate reveals its contents in place; it is not a parcel landing.
+          pending.push(this._springNode(node,target,{duration:240,gate:120,omega:.031,zeta:.8}));
         } else if((kind==='entry'||kind==='fall') && moved) {
           const delay=(isNew?(refillStarts.get(tile.id)?.delay??Math.max(0,newCounts[c]-1-r)*11):0)+c*(kind==='entry'?5:3);
           pending.push(this._motion(node,from=> {
@@ -641,6 +656,12 @@
             }
           }else this.fx?.shockwave?.(center.x,center.y,ink,{rainbow:combo.startsWith('rainbow'),scale:combo==='bomb-bomb'?1.6:1.25});
         }
+        // Released crates use the established impact timing and bounded FX.
+        const released=new Map((event.releasedCrates||[]).map(p=>[p.r+':'+p.c,p]));
+        for(const p of [...released.values()].slice(0,this.reducedMotion?2:6)){
+          const point=this.center(p.r,p.c);
+          this.fx?.shockwave?.(point.x,point.y,'#a377bd',{scale:this.reducedMotion ? 0.7 : 1.15});
+        }
         const ingredients=event.specialComboIngredients||[];
         for(const p of activated.filter(p=>!ingredients.some(q=>same(q,p))).slice(0,this.reducedMotion?2:6)) {
           const point=this.center(p.r,p.c);
@@ -678,7 +699,7 @@
             return {...target,x:target.x+Math.sin(t/15)*3*(1-u),sx:1+wave*.08,sy:1+wave*.08,o:hit.after?1:1-u};
           }};
         }));
-        this._cue(82,()=>{const center=this.center(hit.r,hit.c);this.fx?.burst?.(center.x,center.y,'#cfa56f',.8,0,6);});
+        this._cue(82,()=>{const center=this.center(hit.r,hit.c),ink=Number.isInteger(hit.color)?root.LumiArt.colors[hit.color]:'#cfa56f';this.fx?.burst?.(center.x,center.y,ink,.8,0,6);});
       }
       for(const [hitIndex,hit] of (event.terrainHit||[]).entries())this._cue(82,()=>{
         const point=this.center(hit.r,hit.c),color=hit.kind==='weed'?'#78aa61':hit.kind==='crate'?'#c28d58':'#75b8dc';
@@ -764,7 +785,7 @@
       this._write(node,{...target,vx:clamp(vx,-1.1,1.1),vy:clamp(vy,-1.1,1.1)});
     }
     _drag(press,dx,dy) {
-      if(this.blastMode) return;
+      if(this.blastMode||this.snapshot?.blockers?.[press.start.r]?.[press.start.c]) return;
       const distance=Math.max(Math.abs(dx),Math.abs(dy));
       if(distance<3&&!press.axis) return;
       const axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
@@ -824,7 +845,7 @@
           this.pointer={id:event.pointerId,start:p,x:event.clientX,y:event.clientY,node,axis:null,neighbor:null,
             scale:this.board.clientWidth?rect.width/this.board.clientWidth:1,lastX:0,lastY:0,lastTime:now,vx:0,vy:0};
           const home=this._position(p.r,p.c);
-          if(!this.blastMode)this._springNode(node,pose(home.x,home.y-3.5,1.055,1.055),{duration:145,omega:.05,zeta:.85});
+          if(!this.blastMode&&!this.snapshot?.blockers?.[p.r]?.[p.c])this._springNode(node,pose(home.x,home.y-3.5,1.055,1.055),{duration:145,omega:.05,zeta:.85});
           if(event.pointerType==='mouse')this.focusAt(p);
           try{this.board.setPointerCapture(event.pointerId);}catch{}
         },

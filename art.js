@@ -185,6 +185,42 @@
     return `<svg class="world-landmark world-landmark-${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 180" fill="none" aria-hidden="true" focusable="false" data-restored="${count}" data-story-complete="${storyComplete===true}">${defs}<ellipse cx="140" cy="90" rx="116" ry="76" fill="${color}" opacity=".055"/>${base}${content}${embellishments}${speck}</svg>`;
   }
 
-  const api={characters,names,colors,sensory,chapterBuds,sprite,special,bud,landmark};root.LumiArt=api;
+  // A crate's produce silhouette, burst emblem and layer count describe its
+  // rule without adding controls. The same artwork is used in both boards.
+  const crateColor=crate=>Number.isInteger(crate?.color)&&crate.color>=0&&crate.color<characters.length?crate.color:null;
+  const crateCharge=value=>Number.isInteger(value?.charge)?Math.max(0,Math.min(1,value.charge)):null;
+  const crateContents=value=>value?.contents==='row'||value?.contents==='frost'?value.contents:'';
+  function crateName(value={}) {
+    const type=crateColor(value),charge=crateCharge(value),contents=crateContents(value);
+    const name=charge!==null?'충전 상자':contents==='row'?'가로 특수 상자':contents==='frost'?'서리 상자':value.release==='burst'?'연쇄 상자':'고정 상자';
+    return (type===null?'':characters[type].species+' ')+name;
+  }
+  function crateDescription(value={}) {
+    const type=crateColor(value),charge=crateCharge(value),contents=crateContents(value);
+    if(charge!==null){
+      const hit=type===null?'옆 매치·특수 직격·망치':characters[type].species+' 옆 매치·특수 직격·망치';
+      return crateName(value)+' '+charge+'/2, 교환 불가. '+hit+'로 두 번 연속으로 맞히세요. 한 수에 한 번만 충전돼요. 다른 곳을 터뜨린 수에는 충전이 풀려요.';
+    }
+    const rule=type===null?'옆에서 매치하거나 특수 블록·망치로 제거':characters[type].species+'를 옆에서 매치하거나 특수 블록으로 직접 맞추거나 망치로 제거';
+    const outcome=contents==='row'?', 모두 부수면 같은 칸에 가로 특수 블록이 나와요':contents==='frost'?', 모두 부수면 같은 칸에 서리 1겹이 남아요. 서리도 제거해야 해요':value.release==='burst'?', 모두 부수면 주변 3×3칸에 연쇄 폭발':'';
+    return crateName(value)+' '+Math.max(1,Math.min(3,Number(value.hp)||1))+'겹, 교환 불가, '+rule+outcome;
+  }
+  function crate(value={},idPrefix) {
+    const type=crateColor(value),burst=value.release==='burst',charge=crateCharge(value),contents=crateContents(value),p=clean(idPrefix);
+    const ink=type===null?(charge!==null?'#426b9c':'#8a663d'):colors[type],fill=type===null?(charge!==null?(charge?'#d9efff':'#e9eef6'):'#cfa56f'):characters[type].lightColor;
+    const produce=type===null?'':sprite(type,p+'-produce','idle').replace('width="100%" height="100%"','x="10" y="8" width="28" height="28"');
+    let badge=burst?'<g class="crate-burst-mark"><path d="m9 1 2.4 3.5 4.2-.3-.3 4.2L19 11l-3.7 2.3.3 4.2-4.2-.3L9 21l-2.4-3.8-4.2.3.3-4.2L-1 11l3.7-2.6-.3-4.2 4.2.3Z" transform="translate(3 1) scale(.72)" fill="#8553a5" stroke="#fff7e3" stroke-width="1.9" stroke-linejoin="round"/><path d="m9.5 4.4-3.2 5.2h3l-1.1 4.5 4.6-6.4H9.7l1.1-3.3Z" fill="#fff0a7"/></g>':'';
+    if(charge!==null){
+      const position=type===null?'translate(12 11)':'translate(1 1) scale(.62)';
+      badge='<g class="crate-charge-mark" transform="'+position+'"><circle cx="12" cy="12" r="11" fill="'+(charge?'#315f98':'#eef4ff')+'" stroke="#426b9c" stroke-width="1.8"/><path d="m13 3-7 10h5l-1 8 8-12h-5l1-6Z" fill="'+(charge?'#ffe483':'#426b9c')+'" stroke="'+(charge?'#fff5cf':'#426b9c')+'" stroke-width=".6" stroke-linejoin="round"/></g>';
+    }else if(contents){
+      const position=type===null?'translate(12 10)':'translate(1 1) scale(.64)',frost=contents==='frost';
+      const shape=frost?'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 3 3-3M9 19l3-3 3 3" fill="none" stroke="#387caa" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>':'<path d="M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4M8 5h8M8 19h8" fill="none" stroke="#9c6414" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      badge='<g class="crate-contents-mark" data-contents="'+contents+'" transform="'+position+'"><circle cx="12" cy="12" r="11" fill="'+(frost?'#e2f5ff':'#fff1bf')+'" stroke="'+(frost?'#6eacd0':'#be8c2e')+'" stroke-width="1.6"/>'+shape+'</g>';
+    }
+    return '<svg class="competition-crate-art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false" data-color="'+(type===null?'':type)+'" data-release="'+(burst?'burst':'')+'" data-charge="'+(charge===null?'':charge)+'" data-contents="'+contents+'"><rect x="4" y="4" width="40" height="40" rx="8" fill="'+fill+'" stroke="'+ink+'" stroke-width="2.1"/><path d="M6 16h36M6 32h36M12 40 36 8" stroke="#a77a47" stroke-opacity="'+(type===null&&charge===null&&!contents?'1':'.36')+'" stroke-width="4" stroke-linecap="round"/><path d="M9 8h27M8 12v23" stroke="#fff4d5" stroke-width="2" stroke-linecap="round"/>'+(type===null?'':'<circle cx="24" cy="22" r="14" fill="#fffdf3" stroke="'+ink+'" stroke-width="1.1" class="crate-produce-disc"/>')+produce+badge+'</svg>';
+  }
+
+  const api={characters,names,colors,sensory,chapterBuds,sprite,special,bud,landmark,crate,crateName,crateDescription};root.LumiArt=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

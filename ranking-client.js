@@ -8,6 +8,9 @@
   const validIdentity = value => value && /^[A-Za-z0-9_-]{43}$/.test(value.token || '') && typeof value.player?.id === 'string';
   const rewards = typeof module === 'object' && module.exports ? require('./rewards.js') : root.LumiRewards;
   const COMPETITION='competition-v1', COMPETITION_REVISION='competition-ranking-1';
+  const COMPETITION_LEGACY_RULESET='lumi-49a42344390c36259b7cbd50';
+  const competitionApi=typeof module==='object'&&module.exports?require('./engine-competition.js'):root.LumiCompetitionEngine;
+  const competitionStateVersion=competitionApi?.STATE_VERSION||5;
   const CAMPAIGN = 'campaign-v2', CAMPAIGN_REVISION = 'campaign-current-2', MAX_CAMPAIGN_ACTIONS = 1024;
   const campaignApi=typeof module==='object'&&module.exports?require('./engine-v2.js'):root.LumiEngineV2;
   const campaignRevisions=[campaignApi?.REVISION,campaignApi?.FUN_REVISION,campaignApi?.CULTIVATION_REVISION].filter(Boolean);
@@ -78,6 +81,8 @@
       this.ruleset = options.ruleset ?? root.LumiConfig?.ruleset ?? null;
       this.campaignRuleset = options.campaignRuleset ?? root.LumiConfig?.campaignRuleset ?? null;
       this.competitionRuleset=options.competitionRuleset??root.LumiConfig?.competitionRuleset??null;
+      const compatible=options.competitionRulesets??root.LumiConfig?.competitionRulesets;
+      this.competitionRulesets=Object.freeze([...new Set([this.competitionRuleset,...(Array.isArray(compatible)?compatible.filter(value=>value===COMPETITION_LEGACY_RULESET):[])])].filter(value=>typeof value==='string'&&/^lumi-[a-f0-9]{24}$/.test(value)));
       this.duelRuleset = options.duelRuleset ?? root.LumiConfig?.duelRuleset ?? null;
       this._writeGuard = options.writeGuard || null;
       this._baselines = new Map();
@@ -287,12 +292,12 @@
           const newer = value => Number.isSafeInteger(value) && value > 1;
           const futureEntry = value => {
             if (!record(value)) return false;
-            if (newer(value.version) || integer(value.run?.version, competitionRun(value.run)?4:campaignRun(value.run)?3:2) || value.run?.gameplay && !['legacy',CAMPAIGN,COMPETITION].includes(value.run.gameplay) ||
+            if (integer(value.version, competitionRun(value.run)?3:2) || integer(value.run?.version, competitionRun(value.run)?4:campaignRun(value.run)?3:2) || value.run?.gameplay && !['legacy',CAMPAIGN,COMPETITION].includes(value.run.gameplay) ||
                 integer(value.run?.options?.scoringVersion, rewards.SCORING_VERSION + 1) ||
                 typeof value.run?.options?.gameplay==='string'&&!['legacy',CAMPAIGN,COMPETITION].includes(value.run.options.gameplay) ||
                 competitionRun(value.run)&&typeof value.run.levelRevision==='string'&&value.run.levelRevision!==COMPETITION_REVISION) return true;
             if (typeof value.checkpoint !== 'string') return false;
-            try { const saved = JSON.parse(value.checkpoint); return integer(saved?.version, competitionRun(value.run)?6:campaignRun(value.run)?5:4) || integer(saved?.scoringVersion, rewards.SCORING_VERSION + 1) || saved?.version===5&&typeof saved.rulesRevision==='string'&&saved.rulesRevision!==COMPETITION || saved?.version===4&&typeof saved.rulesRevision==='string'&&campaignRevisions.length>0&&!campaignRevisions.includes(saved.rulesRevision); }
+            try { const saved = JSON.parse(value.checkpoint); return integer(saved?.version, competitionRun(value.run)?competitionStateVersion+1:campaignRun(value.run)?5:4) || integer(saved?.scoringVersion, rewards.SCORING_VERSION + 1) || [5,competitionStateVersion].includes(saved?.version)&&typeof saved.rulesRevision==='string'&&saved.rulesRevision!==COMPETITION || saved?.version===4&&typeof saved.rulesRevision==='string'&&campaignRevisions.length>0&&!campaignRevisions.includes(saved.rulesRevision); }
             catch { return false; }
           };
           let unsupported = newer(parsed.identity?.version) || [parsed.current, ...parsed.pending, ...(Array.isArray(parsed.suspended)?parsed.suspended:[])].some(futureEntry);
@@ -315,13 +320,13 @@
               let checkpoint;
               try { checkpoint = JSON.parse(value.checkpoint); } catch { return false; }
               if (!record(checkpoint)) return false;
-              if (integer(checkpoint.version, competitionRun(run)?6:campaignRun(run)?5:4) || integer(checkpoint.scoringVersion, rewards.SCORING_VERSION + 1)) {
+              if (integer(checkpoint.version, competitionRun(run)?competitionStateVersion+1:campaignRun(run)?5:4) || integer(checkpoint.scoringVersion, rewards.SCORING_VERSION + 1)) {
                 unsupported = true; return false;
               }
               const Game = competitionRun(run)?this._CompetitionGame:campaignRun(run) ? this._CampaignGame : this._Game || (typeof module === 'object' && module.exports ? require('./engine.js').Game : null);
               try {
                 if (Game) Game.fromState(checkpoint);
-                else if (!(competitionRun(run)?[5]:campaignRun(run) ? [4] : [2, 3]).includes(checkpoint.version)) return false;
+                else if (!(competitionRun(run)?[5,competitionStateVersion]:campaignRun(run) ? [4] : [2, 3]).includes(checkpoint.version)) return false;
               } catch { return false; }
             }
             return true;
@@ -392,10 +397,11 @@
         this._assertWritable();
         if (!this._storage) throw new Error('No storage');
         this._state.identity = clone(this._identity);
-        // Prior web releases already protect unknown run versions. Mark only
-        // V2 records so an old cached app cannot submit/delete their new traces.
-        for (const entry of [this._state.current, ...this._state.pending]) {
+        // Old cached apps protect newer journal entries even when the first
+        // twenty stages share state schema 5. Preserve their new-rule trace.
+        for (const entry of [this._state.current, ...this._state.pending, ...this._state.suspended]) {
           if (campaignRun(entry?.run) && (entry.run.version === undefined || entry.run.version === 1)) entry.run.version = 2;
+          if (competitionRun(entry?.run) && entry.run.ruleset===this.competitionRuleset && entry.run.ruleset!==COMPETITION_LEGACY_RULESET) entry.version=2;
         }
         const serialized = JSON.stringify(this._state);
         this._storage.setItem(STATE_KEY, serialized);
@@ -507,7 +513,7 @@
 
     async getProfile({ gameplay } = {}) {
       await this.register();
-      const query = gameplay ? '?' + new URLSearchParams({gameplay}).toString() : '';
+      const query = gameplay ? '?' + new URLSearchParams({gameplay,...(gameplay===COMPETITION&&this.competitionRuleset?{ruleset:this.competitionRuleset}:{})}).toString() : '';
       const playerAtRequest = this._identity?.player;
       const value = this._validateGameplayResponse(await this._request('/me' + query), gameplay);
       // A completed nickname edit owns the newer identity. A delayed profile
@@ -565,7 +571,7 @@
         throw new RankingError('QUEUE_FULL', '보관한 온라인 기록의 제출을 기다리고 있어요. 연결을 복구하면 다시 전송하며, 새 메인게임 기록은 이 기기에 저장돼요.', 409);
       }
       await this.register(undefined, { signal: options.signal, timeoutMs: Math.max(100, deadline - Date.now()) });
-      const run = await this._request('/runs', { method: 'POST', data: competition?{gameplay:COMPETITION,level}:{ level, buddyType, ...(current ? {gameplay:CAMPAIGN,loadout:clone(options.loadout),intro:options.intro === true} : {}) }, signal: options.signal,
+      const run = await this._request('/runs', { method: 'POST', data: competition?{gameplay:COMPETITION,level,ruleset:this.competitionRuleset}:{ level, buddyType, ...(current ? {gameplay:CAMPAIGN,loadout:clone(options.loadout),intro:options.intro === true} : {}) }, signal: options.signal,
         timeoutMs: Math.max(100, deadline - Date.now()) });
       if (generation !== this._startGeneration) throw new RankingError('REQUEST_SUPERSEDED', '새 플레이가 시작되어 이전 연결을 마쳤어요.');
       if (!run?.runId || run.level !== level || !run.options || typeof run.seed !== 'string' || !run.ruleset) throw new RankingError('INVALID_RESPONSE', '플레이 정보를 확인하지 못했어요.');
@@ -646,7 +652,8 @@
       for(const current of entries){
         if(!current?.checkpoint||current.completed||current.run.player?.id!==this._identity.player.id)continue;
         const expected=competitionRun(current.run)?this.competitionRuleset:campaignRun(current.run)?this.campaignRuleset:this.ruleset;
-        if(expected&&current.run.ruleset!==expected||current.run.options?.scoringVersion!==rewards.SCORING_VERSION)continue;
+        const compatible=competitionRun(current.run)?this.competitionRulesets.includes(current.run.ruleset):!expected||current.run.ruleset===expected;
+        if(!compatible||current.run.options?.scoringVersion!==rewards.SCORING_VERSION)continue;
         if(checkpoint===current.checkpoint)return clone(current.run);
       }
       return null;
@@ -682,7 +689,7 @@
     }
 
     async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay } = {}) {
-      const query = new URLSearchParams({ scope, period, level: String(level), ...(gameplay ? {gameplay} : {}) });
+      const query = new URLSearchParams({ scope, period, level: String(level), ...(gameplay ? {gameplay} : {}),...(gameplay===COMPETITION&&this.competitionRuleset?{ruleset:this.competitionRuleset}:{}) });
       return this._validateGameplayResponse(await this._request('/leaderboard?' + query.toString()), gameplay);
     }
 
@@ -765,7 +772,12 @@
             // unless the rejecting server can attest this exact V2 ruleset.
             let defer = error.code === 'RULESET_CHANGED', capabilityUnavailable = false;
             if (!defer && [404, 409, 422].includes(error.status)) {
-              try { defer = (await this.health())?.[competitionRun(pending.run)?'competitionRuleset':'campaignRuleset'] !== pending.run.ruleset; }
+              try {
+                const health=await this.health();
+                defer=competitionRun(pending.run)
+                  ? !(this.competitionRulesets.includes(pending.run.ruleset) && (health?.competitionRuleset===pending.run.ruleset || Array.isArray(health?.competitionRulesets)&&health.competitionRulesets.includes(pending.run.ruleset)))
+                  : health?.campaignRuleset!==pending.run.ruleset;
+              }
               catch { defer = true; capabilityUnavailable = true; }
             }
             if (accountGeneration !== this._accountGeneration) break;
