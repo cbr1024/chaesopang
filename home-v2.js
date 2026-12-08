@@ -16,10 +16,26 @@
     return '<svg class="simple-opponent-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes+'</svg>';
   }
   function boardPreview(snapshot){
+    const physicalDelivery=Array.isArray(snapshot.deliveryExits),hasParcel=snapshot.board.some(row=>row.some(tile=>tile?.kind==='delivery'));
+    const exits=new Set(physicalDelivery&&hasParcel?snapshot.deliveryExits.map(p=>p.r+':'+p.c):[]);
+    const legacyDelivery=new Set(physicalDelivery?[]:(snapshot.delivery||[]).filter(p=>p.r<snapshot.board.length-1).map(p=>p.r+':'+p.c));
     return '<div class="competition-board-preview" aria-hidden="true">'+snapshot.board.map((row,r)=>row.map((tile,c)=>{
-      if(snapshot.mask?.[r]?.[c]===false)return '<span class="preview-cell is-void"></span>';
-      const blocker=snapshot.blockers?.[r]?.[c];
-      return '<span class="preview-cell '+(blocker?'is-blocker':'')+'">'+(blocker?icon('crate'):tile?.kind==='delivery'?icon('seed'):tile?root.LumiArt.sprite(tile.type,'preview-'+(++serial),'idle'):'')+'</span>';
+      const position=' data-r="'+r+'" data-c="'+c+'"';
+      if(snapshot.mask?.[r]?.[c]===false)return '<span class="preview-cell is-void"'+position+'></span>';
+      const blocker=snapshot.blockers?.[r]?.[c],terrain=snapshot.terrain?.[r]?.[c],floor=Number(snapshot.buds?.[r]?.[c])||0,trap=Boolean(snapshot.traps?.[r]?.[c]);
+      const delivery=tile?.kind==='delivery',special=!delivery&&tile?.special,exit=exits.has(r+':'+c);
+      const classes=['preview-cell',blocker?'is-blocker':'',delivery?'is-delivery':'',special?'has-special':'',floor?'has-floor':'',terrain?'has-terrain':'',trap?'has-trap':'',exit?'has-exit':''].filter(Boolean).join(' ');
+      let art='';
+      if(blocker)art='<span class="preview-art"><svg viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="8" fill="#cfa56f" stroke="#8a663d" stroke-width="2"/><path d="M6 16h36M6 32h36M12 40 36 8" fill="none" stroke="#a77a47" stroke-width="4" stroke-linecap="round"/></svg></span><span class="preview-blocker-hp" data-hp="'+blocker.hp+'">'+(blocker.hp>1?blocker.hp:'')+'</span>';
+      else if(delivery)art='<span class="preview-art"><svg viewBox="0 0 64 64"><path d="m32 8 23 12v25L32 57 9 45V20L32 8Z" fill="#f5c769" stroke="#aa792e" stroke-width="2.2" stroke-linejoin="round"/><path d="m9 20 23 12 23-12M32 32v25M21 14l23 12v13l-8-4V22" fill="none" stroke="#fff0be" stroke-width="3" stroke-linejoin="round"/><path d="M20 31v11m-5-5 5 5 5-5" fill="none" stroke="#8b642c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+      else if(tile)art='<span class="preview-art">'+root.LumiArt.sprite(tile.type,'preview-'+(++serial),'idle')+'</span>';
+      const specialArt=special?'<span class="preview-special" data-special="'+esc(special)+'">'+root.LumiArt.special(special,'preview-special-'+(++serial))+'</span>':'';
+      const floorArt=floor?'<span class="preview-floor" data-hp="'+floor+'"><b>'+(floor>1?floor:'')+'</b></span>':'';
+      const terrainArt=terrain?'<span class="preview-terrain" data-kind="'+esc(terrain.kind)+'" data-hp="'+terrain.hp+'">'+(terrain.kind==='frost'?'<svg viewBox="0 0 24 24"><path d="M12 2v20M3 7l18 10M3 17 21 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>':icon(terrain.kind==='crate'?'crate':'leaf'))+'<b>'+(terrain.hp>1?terrain.hp:'')+'</b></span>':'';
+      const trapArt=trap?'<span class="preview-trap">'+icon('lock')+'</span>':'';
+      const exitArt=exit?'<span class="preview-exit"><svg viewBox="0 0 24 12"><path d="m5 3 7 6 7-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>':'';
+      const legacyArt=legacyDelivery.has(r+':'+c)?'<span class="preview-legacy-delivery">'+icon('seed')+'</span>':'';
+      return '<span class="'+classes+'"'+position+'>'+floorArt+art+specialArt+terrainArt+trapArt+exitArt+legacyArt+'</span>';
     }).join('')).join('')+'</div>';
   }
   function render(node,{profile,level,definition,active,resuming=active,busy,identity,preview,view='home',act}){

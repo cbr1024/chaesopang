@@ -1,4 +1,4 @@
-/* Chaeso Pang V6 — every little match leaves a trace in the Sunpatch. */
+/* 베지팡 — 단계 도전, 실제 유저 대결과 순위. */
 (async () => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -187,7 +187,9 @@
   const view = new LumiBoard({
     board:$('board'),tiles:$('tiles'),budLayer:$('bud-layer'),cells:$('board-cells'),wrap:$('board-wrap'),fx,
     onChoose:choose, onSwap:swap, onInteract:unlockAudio,
-    onCue:(kind,event)=>{if(kind==='impact'){
+    onCue:(kind,event)=>{if(kind==='delivery'){
+      audio.play('seedReward');LumiMobile.feedback('special');
+    }else if(kind==='impact'){
       if(event.specialCombo)audio.play('combo-'+event.specialCombo,event.combo);
       else if(event.activated.length || event.created.length)audio.play('special',event.combo);
       else if(audio.playMatch){
@@ -327,16 +329,33 @@
     if(!node || motion.matches) return;
     node.animate([{transform:'scale(1)'},{transform:'scale(1.17)',offset:.4},{transform:'scale(1)'}],{duration:270,easing:'ease-out'}).finished.catch(()=>{});
   }
+  function puzzleGoals(snapshot,includeScore=false){
+    const current=isCompetition(),clearTool=current?'망치로':'폭탄으로';
+    const goals=(snapshot.objectives||[]).map(g=>({
+      id:String(g.type),target:g.target,remaining:Math.max(0,g.target-g.current),
+      label:(LumiArt.characters[g.type]?.species||LumiArt.names[g.type])+' 모으기',
+      art:'<span class="goal-art">'+art(g.type)+'</span>',
+      rule:'같은 블록을 3개 이상 맞추거나 특수 블록으로 제거하세요.'
+    }));
+    const add=(id,target,remaining,label,mark,rule)=>{if(target)goals.push({id,target,remaining:Math.max(0,remaining),label,art:mark,rule});};
+    add('buds',snapshot.budsGoal,snapshot.budsGoal-snapshot.bloomed,'바닥 제거',icon(current?'floor':'flower'),(current?'금색 바닥':'바닥 표식')+' 위에서 매치하거나 특수 블록·'+clearTool+' 맞히세요. 두 겹은 두 번 제거해야 한 칸을 완료해요.');
+    const terrainRules={
+      weed:'잡초가 있는 칸이나 바로 옆에서 매치하거나 특수 블록으로 맞히세요.',
+      frost:'서리 칸의 블록은 움직일 수 없어요. 그 칸을 포함해 매치하거나 특수 블록·'+clearTool+' 맞히세요. 두 겹은 두 번 맞혀야 해요.',
+      crate:'상자는 움직이지 않아요. 바로 옆에서 매치하거나 특수 블록·'+clearTool+' 맞히세요.'
+    };
+    for(const [kind,target]of Object.entries(snapshot.terrainGoal||{}))add('terrain-'+kind,target,snapshot.terrainRemaining?.[kind]||0,terrainName(kind)+' 제거',terrainIcon(kind),terrainRules[kind]||'표시된 칸을 제거하세요.');
+    add('blockers',snapshot.blockersGoal,snapshot.blockersRemaining,'고정 상자 제거',icon('crate'),'상자는 움직이지 않아요. 바로 옆에서 매치하거나 특수 블록·망치로 맞히세요. 상자 위 숫자는 그 칸의 남은 겹수예요. 목표 숫자는 남은 상자 칸 수예요.');
+    add('delivery',snapshot.deliveryGoal,snapshot.deliveryRemaining,'씨앗 운반',terrainIcon('delivery'),current?'씨앗 아래 블록을 없애 화살표 출구로 내려보내세요. 씨앗은 매치나 망치로 제거되지 않아요.':'씨앗이 있는 세로줄의 아래쪽 블록을 제거해 마지막 행까지 내려보내세요. 제거한 아래 칸 수만큼 내려가요.');
+    add('traps',snapshot.trapGoal,snapshot.trapsRemaining,'함정 해제',icon('lock'),'아래 함정 해제 도구를 고른 뒤 자물쇠 칸을 누르세요. 매치·'+clearTool+'는 풀리지 않아요.');
+    if(includeScore&&(snapshot.requireScore!==false||!goals.length))add('score',snapshot.target,snapshot.target-snapshot.score,'목표 점수',icon('trophy'),'매치와 연쇄로 목표 점수를 채우세요. 클리어 뒤 받는 남은 이동 보너스는 목표 달성 점수에 포함되지 않아요.');
+    return goals;
+  }
   function prepareGoals(snapshot){
-    const goals=snapshot.objectives.map(g=>({id:String(g.type),target:g.target,art:'<span class="goal-art">'+art(g.type)+'</span>'}));
-    if(snapshot.budsGoal)goals.push({id:'buds',target:snapshot.budsGoal,art:icon('flower')});
-    for(const [kind,target]of Object.entries(snapshot.terrainGoal||{}))if(target)goals.push({id:'terrain-'+kind,target,art:terrainIcon(kind)});
-    if(snapshot.blockersGoal)goals.push({id:'blockers',target:snapshot.blockersGoal,art:icon('crate')});
-    if(snapshot.deliveryGoal)goals.push({id:'delivery',target:snapshot.deliveryGoal,art:terrainIcon('delivery')});
-    if(snapshot.trapGoal)goals.push({id:'traps',target:snapshot.trapGoal,art:icon('lock')});
+    const goals=puzzleGoals(snapshot);
     const signature=mode+'|'+goals.map(g=>g.id+':'+g.target).join('|');if(signature===goalsSignature)return;goalsSignature=signature;
-    if(mode==='duel'){$('mission-goals').innerHTML='<div class="duel-score-goal">'+icon('trophy')+'<span>컴퓨터보다 높은 점수</span></div>';$('mission-goals').classList.remove('many');return;}
-    $('mission-goals').innerHTML=goals.map(g=>'<div class="mission-goal" id="goal-'+g.id+'">'+g.art+'<strong>'+g.target+'</strong></div>').join('');
+    if(mode==='duel'){$('mission-goals').innerHTML='<span class="duel-score-goal">'+icon('trophy')+'<span>컴퓨터보다 높은 점수</span></span>';$('mission-goals').classList.remove('many');return;}
+    $('mission-goals').innerHTML=goals.map(g=>'<span class="mission-goal" id="goal-'+g.id+'">'+g.art+'<strong>'+g.target+'</strong></span>').join('');
     $('mission-goals').classList.toggle('many',goals.length>=4);
   }
   function updateGoal(node,remaining,label) {
@@ -355,12 +374,9 @@
     const scoreRequired=mode==='campaign'&&(snapshot.requireScore!==false||!snapshot.objectives.length&&!snapshot.budsGoal&&!Object.values(snapshot.terrainGoal||{}).some(Boolean)&&!snapshot.deliveryGoal&&!snapshot.trapGoal&&!snapshot.blockersGoal);
     document.body.dataset.scoreRequired=String(scoreRequired);
     if($('score-target'))$('score-target').textContent=scoreRequired?'/ '+fmt(snapshot.target):'';
-    for(const goal of snapshot.objectives) updateGoal($('goal-'+goal.type),Math.max(0,goal.target-goal.current),LumiArt.names[goal.type]+'의 팡빛 모으기');
-    if(snapshot.budsGoal)updateGoal($('goal-buds'),Math.max(0,snapshot.budsGoal-snapshot.bloomed),'바닥 제거');
-    for(const [kind,n] of Object.entries(snapshot.terrainRemaining||{}))if(snapshot.terrainGoal[kind])updateGoal($('goal-terrain-'+kind),n,terrainName(kind)+' 제거');
-    if(snapshot.blockersGoal)updateGoal($('goal-blockers'),snapshot.blockersRemaining,'고정 상자 제거');
-    if(snapshot.deliveryGoal)updateGoal($('goal-delivery'),snapshot.deliveryRemaining,'씨앗 운반');
-    if(snapshot.trapGoal)updateGoal($('goal-traps'),snapshot.trapsRemaining,'아이템으로 함정 해제');
+    const displayedGoals=puzzleGoals(snapshot);
+    for(const goal of displayedGoals)updateGoal($('goal-'+goal.id),goal.remaining,goal.label);
+    $('goal-help').setAttribute('aria-label',mode==='duel'?'컴퓨터 대결 규칙 보기':mode==='daily'?'오늘의 도전 규칙 보기':puzzleGoals(snapshot,true).map(g=>g.label+' '+(g.remaining?fmt(g.remaining)+(g.id==='score'?'점':'개')+' 남음':'완료')).join(', ')+'. 목표 방법 보기');
     const from=shownScore,to=snapshot.score,start=performance.now();
     if (to!==scoreTarget || instant) {
     scoreTarget=to; cancelAnimationFrame(scoreAnimation);
@@ -714,7 +730,7 @@
     }
     const snapshot=activeSnapshot();hud(snapshot);refreshTurnUI();
     const turnCombo=Math.max(0,...result.events.filter(event=>event.kind==='clear').map(event=>event.combo||0));
-    $('announcer').textContent=fmt(snapshot.score)+'점, '+snapshot.moves+'회 남음. '+(turnCombo>1?turnCombo+'연쇄. ':'')+snapshot.objectives.map(g=>LumiArt.names[g.type]+' '+Math.max(0,g.target-g.current)+'개 남음').join(', ')+Object.entries(snapshot.terrainRemaining||{}).filter(([k])=>snapshot.terrainGoal[k]).map(([k,n])=>', '+terrainName(k)+' '+n+'개 남음').join('');
+    $('announcer').textContent=fmt(snapshot.score)+'점, '+snapshot.moves+'회 남음. '+(turnCombo>1?turnCombo+'연쇄. ':'')+puzzleGoals(snapshot).map(g=>g.label+' '+(g.remaining?fmt(g.remaining)+'개 남음':'완료')).join(', ');
     if(gameEnded()){
       pendingModal=null;
       setHint(mode==='duel'?'15턴의 대결을 마쳤어요!':mode==='daily'?'15번의 도전을 마쳤어요!':snapshot.won?'단계를 클리어했어요!':'괜찮아요. 새로운 만남이 기다리고 있어요');
@@ -1200,7 +1216,6 @@
     clearHints();dismissSpecialCoach();modalType=type;view.select(null);blastMode=false;selectedItem=null;controls();
     $('modal').className='modal';$('modal-content').replaceChildren();$('modal-actions').replaceChildren();$('modal-close').hidden=false;$('modal-close').disabled=false;
     $('modal-art').style.display='';$('modal-art').innerHTML='';
-    $('modal').scrollTop=0;
     if(type==='cult-profile')profileModal();
     else if(type==='competition')competitionModal();
     else if(type==='duel-rules')duelRulesModal();
@@ -1213,6 +1228,7 @@
     else if(type==='daily-info')dailyInfoModal();
     else if(type==='daily-result')dailyResultModal();
     else if(type==='help') helpModal();
+    else if(type==='goals') goalsModal();
     else if(type==='score-info') scoreInfoModal();
     else if(type==='pause') {
       $('modal').classList.add('pause-modal');
@@ -1253,6 +1269,7 @@
     else if(type==='more') moreModal();
     else if(type==='backup-export'||type==='backup-import') backupModal(type);
     $('modal-backdrop').hidden=false;
+    $('modal').scrollTop=0;
     $('modal-content').scrollTop=0;
     document.querySelector('.app-shell').inert=true;document.body.style.overflow='hidden';document.body.classList.add('modal-open');
     if(type!=='win'&&type!=='daily-result'&&type!=='duel-result')fx.setPaused(true);else fx.setPaused(false);
@@ -1262,7 +1279,7 @@
       if(memory){
         memory.open=true;memory.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
         memory.querySelector('summary').focus({preventScroll:true});
-      }else (type==='cult-profile'?$('cult-nickname'):type==='map'?$('modal-content').querySelector('[data-level]:not([disabled])'):($('modal-actions').querySelector('button')||$('modal-close')))?.focus({preventScroll:true});
+      }else (['goals','help','lose'].includes(type)?$('modal-close'):type==='cult-profile'?$('cult-nickname'):type==='map'?$('modal-content').querySelector('[data-level]:not([disabled])'):($('modal-actions').querySelector('button')||$('modal-close')))?.focus({preventScroll:true});
     });
   }
   function rankingPendingModal(){
@@ -1474,9 +1491,19 @@
     modalButton('지금은 기존 기록 유지',()=>showModal('ranking'));
   }
 
+  function goalsModal(){
+    modalHeader(level+'단계','이번 퍼즐 목표','idle',null);$('modal').classList.add('goals-modal');
+    const goals=puzzleGoals(game.snapshot(),true);
+    $('modal-content').innerHTML='<ul class="competition-objective-list">'+goals.map(g=>'<li data-goal-id="'+g.id+'"><div class="objective-heading"><span class="objective-art" aria-hidden="true">'+g.art+'</span><strong>'+esc(g.label)+'</strong><span class="objective-remaining">'+(g.remaining?fmt(g.remaining)+(g.id==='score'?'점':'개')+' 남음':'완료')+'</span></div><p>'+esc(g.rule)+'</p></li>').join('')+'</ul>';
+    modalButton('게임으로 돌아가기',closeModal,true);
+  }
   function helpModal(){
     modalHeader('','게임 방법','idle',null);$('modal').classList.add('help');
-    $('modal-content').innerHTML='<div class="competition-help"><p><strong>세 개를 모으면 팡!</strong><br>이웃한 채소를 밀거나 하나씩 눌러 바꿔요. 남은 이동 안에 표시된 목표를 모두 완성하세요.</p><p><strong>4개 · 5개 · T/L 매치</strong><br>한 줄 제거, 같은 색 제거, 폭탄이 생겨요. 특수 블록끼리 조합하면 더 넓게 지울 수 있어요.</p><p><strong>다양한 모양과 장애물</strong><br>빈 공간은 교환할 수 없어요. 고정 상자는 옆에서 매치하거나 망치·특수 블록으로 부수세요. 서리는 직접 매치하거나 특수 블록으로 녹여요.</p><p><strong>운반물과 함정</strong><br>운반물 아래를 비워 화살표 출구로 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>힌트 · 섞기 · 망치</strong><br>힌트는 버튼을 누를 때만 표시돼요. 섞기와 망치는 판마다 2회, 함정 도구는 필요한 단계에서 지급돼요. 메인게임에는 시간 제한이 없어요.</p></div><p class="keyboard-note">방향키 이동 · Enter/Space 선택<br>Shift+방향키 교환 · Esc 취소</p>';
+    if(mode==='campaign'&&!isCompetition()){
+      $('modal-content').innerHTML='<div class="competition-help"><p><strong>이전 저장판의 규칙</strong><br>남은 이동과 제한 시간 안에 표시된 목표를 완성하세요. 목표를 누르면 지금 남은 수와 제거 방법을 볼 수 있어요. 목표·도움말 창을 연 동안에는 제한 시간이 흐르지 않아요.</p><p><strong>매치와 특수 블록</strong><br>이웃한 블록을 바꿔 같은 블록 3개 이상을 맞추세요. 4개·5개·T/L 매치로 특수 블록을 만들고, 특수 블록끼리 바꾸면 더 넓게 제거해요.</p><p><strong>바닥과 장애물</strong><br>바닥 표식과 서리는 그 칸을 포함한 매치나 특수 블록·폭탄으로 맞히세요. 상자는 바로 옆 매치로도 제거할 수 있어요. 씨앗은 같은 세로줄의 아래쪽 블록을 제거해 마지막 행까지 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>남은 도구 사용</strong><br>힌트는 버튼을 누를 때만 표시돼요. 섞기와 폭탄은 화면에 표시된 남은 수만큼 사용할 수 있어요. 폭탄은 선택한 칸 주변을 제거해요.</p></div>';
+      modalButton('게임으로 돌아가기',closeModal,true);return;
+    }
+    $('modal-content').innerHTML='<div class="competition-help"><p><strong>세 개를 모으면 팡!</strong><br>이웃한 블록을 밀거나 하나씩 눌러 바꿔요. 남은 이동 안에 표시된 목표를 모두 완성하세요. 플레이 중 목표를 누르면 제거 방법을 확인할 수 있어요.</p><p><strong>4개 · 5개 · T/L 매치</strong><br>한 줄 제거, 같은 색 제거, 폭탄이 생겨요. 특수 블록은 이웃 블록과 바꾸면 발동해요. 서리와 고정 상자는 먼저 제거해야 바꿀 수 있어요.</p><details class="competition-special-help"><summary>특수 블록 조합</summary><dl><div><dt>줄 + 줄</dt><dd>가로·세로 한 줄씩 제거해요.</dd></div><div><dt>줄 + 폭탄</dt><dd>가로·세로 3줄씩 제거해요.</dd></div><div><dt>폭탄 + 폭탄</dt><dd>주변 5×5칸을 제거해요.</dd></div><div><dt>무지개 + 특수</dt><dd>같은 색 블록마다 함께 바꾼 특수 효과가 발동해요.</dd></div><div><dt>무지개 + 무지개</dt><dd>판 전체를 타격해요. 겹이 남은 장애물과 함정은 그대로 남을 수 있어요.</dd></div></dl></details><p><strong>바닥 · 상자 · 서리</strong><br>금색 바닥은 그 칸에서 매치하거나 특수 블록·망치로 맞히세요. 두 겹은 두 번 제거해요. 고정 상자는 옆 매치로도 부술 수 있고, 서리는 그 칸을 직접 맞혀야 해요. 빈 공간으로는 교환할 수 없어요.</p><p><strong>운반물과 함정</strong><br>씨앗 아래를 비워 화살표 출구로 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>힌트 · 섞기 · 망치</strong><br>힌트는 버튼을 누를 때만 표시돼요. 섞기와 망치는 판마다 2회, 함정 도구는 필요한 단계에서 지급돼요. 메인게임에는 시간 제한이 없어요.</p></div><p class="keyboard-note">방향키 이동 · Enter/Space 선택<br>Shift+방향키 교환 · Esc 취소</p>';
     modalButton('게임으로 돌아가기',closeModal,true);
   }
   function starMarkup(count,large=false) {
@@ -1550,8 +1577,10 @@
     const snapshot=game.snapshot(),current=isCompetition();$('modal').classList.add('result-modal','simple-result','competition-result');
     if(win)$('modal').classList.add('result-win');
     modalHeader(level+'단계'+(current?'':' · 이전 저장판'),win?(resultDetails.newBest?'최고 기록 갱신!':'클리어!'):resultDetails.timeExpired?'시간 종료':'다시 도전','idle',null);
+    const remainingGoals=win?[]:puzzleGoals(snapshot,true).filter(g=>g.remaining>0);
+    const remainingMarkup=remainingGoals.length?'<section class="competition-remaining-goals" aria-labelledby="remaining-goals-title"><h3 id="remaining-goals-title">남은 목표</h3><ul>'+remainingGoals.map(g=>'<li data-goal-id="'+g.id+'"><span class="objective-art" aria-hidden="true">'+g.art+'</span><span>'+esc(g.label)+'</span><strong>'+fmt(g.remaining)+(g.id==='score'?'점':'개')+'</strong></li>').join('')+'</ul><details><summary>목표를 완료하는 방법</summary>'+remainingGoals.map(g=>'<p><strong>'+esc(g.label)+'</strong><br>'+esc(g.rule)+'</p>').join('')+'</details></section>':'';
     const caption=win?(!current?'이전 저장판을 마쳤어요. 현재 게임을 이어갈 수 있어요.':level<TOTAL?'다음 단계에 도전할 수 있어요.':'이 단계의 최고 점수에 다시 도전할 수 있어요.'):resultDetails.timeExpired?'제한 시간이 끝났어요. 남은 목표를 확인하고 다시 도전하세요.':'이동 수를 모두 사용했어요. 남은 목표를 확인하고 다시 도전하세요.';
-    $('modal-content').innerHTML='<div class="result-score">'+fmt(game.score)+'<small>점</small></div><p class="competition-result-caption">'+esc(caption)+'</p><div class="result-metrics"><span>남은 이동 <strong>'+game.moves+'</strong></span><span>최고 연쇄 <strong>'+maxCombo+'</strong></span></div><div id="result-ranking" class="result-ranking"></div><p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기기에 저장하지 못했어요.':'기기에 저장했어요.')+'</p>';
+    $('modal-content').innerHTML='<div class="result-score">'+fmt(game.score)+'<small>점</small></div><p class="competition-result-caption">'+esc(caption)+'</p>'+remainingMarkup+'<div class="result-metrics"><span>남은 이동 <strong>'+game.moves+'</strong></span><span>최고 연쇄 <strong>'+maxCombo+'</strong></span></div><div id="result-ranking" class="result-ranking"></div><p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기기에 저장하지 못했어요.':'기기에 저장했어요.')+'</p>';
     if(!current)modalButton('현재 게임으로',resumeCampaign,true);else if(win&&level<TOTAL)modalButton('다음 단계',()=>openGarden(level+1),true);else modalButton('다시 도전',()=>openGarden(level),true);
     modalButton('순위 보기',()=>showModal('ranking'));modalButton('게임 홈',goHome);
     if(resultDetails.persisted===false)modalButton('다시 저장',()=>{resultDetails.persisted=rememberSession();$('v2-result-save').textContent=resultDetails.persisted?'기기에 저장했어요.':'저장 공간을 확인해 주세요.';});
@@ -1897,6 +1926,7 @@
   $('v2-nav').addEventListener('click',event=>{const button=event.target.closest('[data-v2-nav]');if(button)homeAct(button.dataset.v2Nav);});
   $('hint-button').addEventListener('click',showHint);
   $('coach-dismiss').addEventListener('click',()=>dismissSpecialCoach(true));
+  $('goal-help').addEventListener('click',()=>showModal(mode==='duel'?'duel-rules':mode==='daily'?'daily-info':'goals'));
   $('score-help').addEventListener('click',()=>showModal(mode==='duel'?'duel-rules':mode==='daily'?'daily-info':'score-info'));
   $('companion-button').addEventListener('click',()=>showModal('character',{type:profile.selectedBuddy}));
   $('finish-next').addEventListener('click',()=>mode==='duel'?showModal('duel-result'):mode==='daily'?showModal('daily-result'):!isCompetition()?resumeCampaign():game.won?(level<TOTAL?openGarden(level+1):showModal('map')):openGarden(level));

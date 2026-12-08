@@ -64,7 +64,7 @@
     let timer=0,pollTimer=0,clockAnchor=null,deadlineRefresh=false,inviteDraft='',composing=false;
     let connection='',message='',initialFailed=false,period='week',rankRequest=0,rankLoading=false,ranking=null,stats=null;
     let confirm=null,confirmFocus=null,opponentOpen=false,opponentSignature='',ownSignature='',paintVersion=-1;
-    let pollFailures=0,needsSync=false,exitDestination='parent',inviteFitFrame=0;
+    let pollFailures=0,needsSync=false,exitDestination='parent',inviteFitFrame=0,resultCueId=null;
     const q=s=>container.querySelector(s);
     const setText=(selector,value)=>{const n=typeof selector==='string'?q(selector):selector;if(n&&n.textContent!==String(value))n.textContent=String(value);};
     const now=()=>clockAnchor?clockAnchor.server+(root.performance.now()-clockAnchor.local):Date.now();
@@ -76,10 +76,28 @@
     function say(text){message=text||'';setText('.onl-message',message);}
     function connectionText(text){connection=text||'';const el=q('.onl-connection');if(el){el.hidden=!connection;setText(el,connection);}}
     function clearTimers(){clearTimeout(timer);clearTimeout(pollTimer);timer=pollTimer=0;}
+    function fitScoreText(){
+      if(!live()||container.dataset.onlineView!=='game')return;
+      for(const node of container.querySelectorAll('.onl-self-score,.onl-other-score')){
+        // Start from this layout's normal size, shrinking only overflowing text.
+        node.style.fontSize='';
+        let fontSize=parseFloat(root.getComputedStyle(node).fontSize);
+        const width=node.getBoundingClientRect().width,range=document.createRange();range.selectNodeContents(node);
+        let textWidth=range.getBoundingClientRect().width;
+        // Optical font metrics may change as the size changes; remeasure, bounded.
+        for(let attempt=0;attempt<3&&width>0&&textWidth>width;attempt++){
+          fontSize=fontSize*Math.max(1,width-1)/textWidth;
+          node.style.fontSize=fontSize.toFixed(2)+'px';
+          textWidth=range.getBoundingClientRect().width;
+        }
+      }
+    }
     function fitInviteInput(){
       cancelAnimationFrame(inviteFitFrame);
       inviteFitFrame=requestAnimationFrame(()=>{
         inviteFitFrame=0;
+        if(opponentOpen&&root.matchMedia?.('(min-width:560px) and (max-height:500px) and (orientation:landscape)')?.matches)container.scrollTop=0;
+        fitScoreText();
         const input=q('#onl-invite-input');
         if(!live()||document.activeElement!==input)return;
         const row=input.closest('.onl-join-form')?.querySelector(':scope > div');
@@ -152,7 +170,9 @@
         opponentOpen=false;
         board=new root.LumiBoard({board:q('#onl-board'),tiles:q('#onl-board .tiles'),budLayer:q('#onl-board .bud-layer'),cells:q('#onl-board .board-cells'),wrap:q('.onl-board-wrap'),onChoose:choose,onSwap:swap,onEscape:cancelTool,onInteract:()=>audio?.unlock?.(),onCue:(kind,event)=>{
           if(kind!=='impact')return;
-          audio?.play?.(event.specialCombo?'special':event.combo>1?'combo':'match',event.combo);feedback?.(event.combo>1?'cascade':'match');
+          const special=Boolean(event.specialCombo||(event.activated||[]).length||(event.created||[]).length);
+          audio?.play?.(event.specialCombo?'combo-'+event.specialCombo:special?'special':'match',event.combo);
+          feedback?.(event.specialCombo?'combo':special?'special':event.combo>1?'cascade':'match');
         }});
       }
       const self=match.game.self,other=match.game.opponent,gap=number(self.score)-number(other.score);
@@ -182,17 +202,32 @@
       q('.onl-opponent-preview').hidden=!opponentOpen;
       q('[data-onl="preview"]').setAttribute('aria-expanded',String(opponentOpen));
       setText('[data-onl="preview"]',opponentOpen?'상대 보드 접기':'상대 보드');
-      if(!opponentOpen)return;
+      if(!opponentOpen){fitScoreText();return;}
       const other=match.game.opponent,signature=JSON.stringify([other.board,other.hazards]);
       const mini=q('.onl-mini-board');
       if(signature!==opponentSignature){
-        let serial=0;mini.innerHTML=(other.board||[]).flatMap((row,r)=>row.map((tile,c)=>{
+        let serial=0;const specialNames={row:'가로줄 제거',col:'세로줄 제거',bomb:'폭탄',rainbow:'같은 색 제거'};
+        mini.innerHTML=(other.board||[]).flatMap((row,r)=>row.map((tile,c)=>{
           const hazard=(other.hazards||[]).find(x=>x.r===r&&x.c===c);
-          return '<span class="'+(hazard?'has-hazard':'')+'"'+(hazard?' data-kind="'+hazard.kind+'"':'')+'>'+(tile?root.LumiArt.sprite(tile.type,'onl-mini-'+number(match.version)+'-'+(++serial),'idle'):'')+'</span>';
+          const special=specialNames[tile?.special]?tile.special:'',id='onl-mini-'+number(match.version)+'-'+(++serial);
+          const label=(r+1)+'행 '+(c+1)+'열'+(special?', '+specialNames[special]:'')+(hazard?', '+(hazard.kind==='frost'?'서리':'덩굴')+' 잠금':'');
+          const art=tile?'<span class="onl-mini-art">'+root.LumiArt.sprite(tile.type,id,'idle')+'</span>':'';
+          const specialArt=special?'<span class="onl-mini-special">'+root.LumiArt.special(special,id+'-special')+'</span>':'';
+          const hazardArt=hazard?'<span class="onl-mini-hazard" aria-hidden="true">'+icon(hazard.kind==='frost'?'frost':'leaf')+'</span>':'';
+          return '<span class="'+(hazard?'has-hazard':'')+'" data-r="'+r+'" data-c="'+c+'" data-special="'+special+'"'+(hazard?' data-kind="'+esc(hazard.kind)+'"':'')+' title="'+esc(label)+'">'+art+specialArt+hazardArt+'</span>';
         })).join('');opponentSignature=signature;
       }
-      mini.setAttribute('aria-label',match.opponent.nickname+' 현재 보드, 잠긴 칸 '+(other.hazards||[]).length+'개');
+      const specialNames={row:'가로줄 제거',col:'세로줄 제거',bomb:'폭탄',rainbow:'같은 색 제거'},markedLabels=[];
+      for(const [r,row] of (other.board||[]).entries())for(const [c,tile] of row.entries()){
+        const hazard=(other.hazards||[]).find(point=>point.r===r&&point.c===c),marks=[];
+        if(specialNames[tile?.special])marks.push(specialNames[tile.special]);
+        if(hazard)marks.push(hazard.kind==='frost'?'서리 잠금':'덩굴 잠금');
+        if(marks.length)markedLabels.push((r+1)+'행 '+(c+1)+'열 '+marks.join(', '));
+      }
+      const specialCount=(other.board||[]).flat().filter(tile=>tile?.special).length;
+      mini.setAttribute('aria-label',match.opponent.nickname+' 현재 보드, 특수 블록 '+specialCount+'개, 잠긴 칸 '+(other.hazards||[]).length+'개'+(markedLabels.length?'. '+markedLabels.join('; '):''));
       setText('.onl-preview-caption',number(other.turnsUsed)+'턴 완료 · 잠긴 칸 '+(other.hazards||[]).length+'개');
+      fitScoreText();
     }
     function renderResult(){
       const result=match.result||match.game?.result||{},outcome=result.outcome||'draw';
@@ -201,6 +236,11 @@
       ensure('result:'+match.id,'<section class="onl-result" data-outcome="'+esc(outcome)+'"><span class="onl-result-medal">'+icon('trophy')+'</span><h2>'+({win:'승리!',loss:'아쉽게 패배',draw:'무승부'}[outcome]||'대결 종료')+'</h2><p class="onl-result-reason"></p><div class="onl-result-scores"><div><small>'+esc(match.self.nickname)+' · 나</small><strong>'+fmt(result.selfScore??match.game?.self?.score)+'</strong></div><span>VS</span><div><small>'+esc(match.opponent?.nickname||'상대')+'</small><strong>'+fmt(result.opponentScore??match.game?.opponent?.score)+'</strong></div></div><p class="onl-result-record">'+(match.mode==='friend'?'친선 전적에 기록됐어요. 랜덤 대결 순위에는 반영되지 않아요.':'랜덤 대결 순위에 반영됐어요.')+'</p><button type="button" class="onl-primary" data-onl="'+(match.mode==='friend'?'new-friend':'new-random')+'">'+(match.mode==='friend'?'새 친구 대결 만들기':'다른 유저와 다시 대결')+'</button><button type="button" class="onl-secondary" data-onl="rank">대결 순위 · 전적 보기</button><button type="button" class="onl-quiet" data-onl="home">홈으로</button></section>');
       const reason=result.reason==='time'?'120초 종료 · 최종 점수로 결정됐어요.':result.reason==='forfeit'?(outcome==='win'?'상대가 기권했어요.':'기권으로 대결을 마쳤어요.'):'두 사람의 15턴이 끝났어요.';
       setText('.onl-result-reason',reason);controls();
+      if(resultCueId===match.id){
+        resultCueId=null;
+        audio?.play?.(outcome==='win'?'win':outcome==='loss'?'lose':'collect');
+        feedback?.(outcome==='win'?'win':'light');
+      }
     }
     function renderClosed(){
       setText('.onl-mode',match.mode==='friend'?'친구와 대결':'랜덤 유저 대결');setText('.onl-title','대결 대기 종료');
@@ -209,9 +249,9 @@
     function render(skipBoard=false){
       if(!opened)return;
       if(!match)return renderLobby();
-      if(match.status==='finished'){dismissLeave();renderResult();}
+      if((match.status==='active'||animating&&match.status==='finished')&&match.game)renderGame(skipBoard);
+      else if(match.status==='finished'){dismissLeave();renderResult();}
       else if(terminal(match.status)){dismissLeave();renderClosed();}
-      else if(match.status==='active'&&match.game)renderGame(skipBoard);
       else renderWaiting();
       container.dataset.matchId=match.id;container.dataset.matchStatus=match.status;container.dataset.mode=match.mode;
     }
@@ -232,7 +272,7 @@
       const pendingAttacks=[...(self?.pending||[])].sort((a,b)=>number(a.turnsUntil)-number(b.turnsUntil)).map(p=>(p.turnsUntil?(number(p.turnsUntil)+1)+'번째 행동에':'다음 행동에')+' '+(items[p.kind]||'방해')+' 2칸');
       const incoming=q('.onl-incoming');
       if(incoming){incoming.hidden=!pendingAttacks.length;setText(incoming,pendingAttacks.length?'방해 예고 · '+pendingAttacks[0]+(pendingAttacks.length>1?' · 외 '+(pendingAttacks.length-1)+'건':''):'');incoming.title=pendingAttacks.join(' / ');incoming.setAttribute('aria-label',pendingAttacks.join(' / '));}
-      const actionNote=selectedItem?items[selectedItem]+' · 사용할 칸을 눌러 주세요.':self&&!self.canAct?'내 턴을 모두 썼어요. 상대를 기다려 주세요.':'';
+      const actionNote=animating&&match?.status==='finished'?'마지막 점수를 확인하고 있어요.':selectedItem?items[selectedItem]+' · 사용할 칸을 눌러 주세요.':self&&!self.canAct?'내 턴을 모두 썼어요. 상대를 기다려 주세요.':'';
       setText('.onl-action-note',actionNote);
       const activity=q('.onl-activity-copy');if(activity)activity.dataset.notice=String(Boolean(actionNote));
       const retry=q('.onl-retry-row');if(retry)retry.hidden=!connection&&!pending&&!initialFailed;
@@ -276,20 +316,36 @@
       if(match?.id===next.id&&number(next.version)<number(match.version)){schedulePoll();return;}
       if(Number.isFinite(at(value.serverTime)))clockAnchor={server:at(value.serverTime),local:root.performance.now()};
       needsSync=false;
-      const previousVersion=match?.id===next.id?number(match.version):-1;
+      const previous=match,previousVersion=previous?.id===next.id?number(previous.version):-1;
+      const animationBoard=board;
+      const sameActiveMatch=previous?.id===next.id&&previous.status==='active';
       match=next;initialFailed=false;pollFailures=0;connectionText('');
+      if(sameActiveMatch&&match.status==='finished')resultCueId=match.id;
       if(match.status!=='active')deadlineRefresh=false;
-      if(animate&&events.length&&match.status==='active'&&board&&number(match.version)>previousVersion){
+      if(animate&&events.length&&sameActiveMatch&&['active','finished'].includes(match.status)&&animationBoard&&number(match.version)>previousVersion){
+        const currentAnimation=()=>live()&&generation===currentGen&&board===animationBoard&&match?.id===next.id;
         animating=true;render(true);
         try{
           for(const event of events){
-            if(!live()||generation!==currentGen||!board)return;
-            if(event.kind==='clear')await board.clear(event);
-            else if(event.board)await board.render(event,['swap','invalid','fall','shuffle'].includes(event.kind)?event.kind:'static');
+            if(!currentAnimation())return;
+            if(event.kind==='clear')await animationBoard.clear(event);
+            else if(event.board)await animationBoard.render(event,['swap','invalid','fall','shuffle'].includes(event.kind)?event.kind:'static');
           }
         }finally{
-          animating=false;
-          if(live()&&generation===currentGen&&board){await board.render(match.game.self,'static');ownSignature=JSON.stringify([match.game.self.board,match.game.self.duelHazards,match.game.self.terrain]);paintVersion=number(match.version);controls();}
+          // A closed or replaced match must not unlock or repaint the new one.
+          if(generation===currentGen){
+            animating=false;
+            if(currentAnimation()){
+              if(match.status==='finished')render();
+              else{
+                await animationBoard.render(match.game.self,'static');
+                if(currentAnimation()){
+                  ownSignature=JSON.stringify([match.game.self.board,match.game.self.duelHazards,match.game.self.terrain]);
+                  paintVersion=number(match.version);controls();
+                }
+              }
+            }
+          }
         }
       }else render();
       if(live()&&generation===currentGen){tick();schedulePoll();}
@@ -315,7 +371,7 @@
         if(!live()||generation!==gen)return;
         pending=null;connectionText('');say('');
         await accept(value,{events:value.actionResult?.events||[],animate:op.action&&!value.duplicate});
-        if(op.after)await op.after(value);
+        if(live()&&generation===gen&&op.after)await op.after(value);
       }catch(error){
         if(!live()||generation!==gen)return;
         const status=Number(error?.status||0);
@@ -323,7 +379,7 @@
         else{connectionText('요청 결과를 확인하지 못했어요. 같은 요청으로 다시 연결할 수 있어요.');say(errorText(error));}
         if(confirm)setText('.onl-confirm-error',errorText(error));
       }finally{
-        sending=false;if(live()&&generation===gen){controls();if(needsSync){if(match)schedulePoll(0);else refresh();}else schedulePoll();}
+        if(generation===gen){sending=false;if(live()){controls();if(needsSync){if(match)schedulePoll(0);else refresh();}else schedulePoll();}}
       }
     }
     async function mutate(route,body,options={}){
@@ -369,7 +425,7 @@
       if(!opened)return;
       exitDestination=destination;
       if(sending){say('요청 결과를 확인한 뒤 나갈 수 있어요.');return;}
-      if(pending){say('이전 요청을 확인한 뒤 대기를 취소해요.');sendPending().then(()=>{if(opened&&!pending&&!sending)requestLeave(destination);});return;}
+      if(pending){say('이전 요청을 확인한 뒤 대기를 취소해요.');const gen=generation;sendPending().then(()=>{if(generation===gen&&opened&&!pending&&!sending)requestLeave(destination);});return;}
       if(!match||terminal(match.status)){exit();return;}
       if(match.status==='waiting'){leave();return;}
       confirm=true;confirmFocus=document.activeElement;
@@ -448,7 +504,7 @@
     }
     function close(){
       opened=false;generation++;clearTimers();cancelAnimationFrame(inviteFitFrame);inviteFitFrame=0;dismissLeave();disposeBoard();
-      match=null;pending=null;sending=false;animating=false;selectedItem=null;viewKey='';clockAnchor=null;deadlineRefresh=false;needsSync=false;initialEntry=false;
+      match=null;pending=null;sending=false;animating=false;selectedItem=null;viewKey='';clockAnchor=null;deadlineRefresh=false;needsSync=false;initialEntry=false;resultCueId=null;
     }
     function setActive(value){
       active=Boolean(value);
@@ -466,7 +522,7 @@
       else if(action==='queue')mutate('/duels/queue',{buddyType:0});
       else if(action==='copy')copyCode();
       else if(action==='ready'&&match)mutate('/duels/'+encodeURIComponent(match.id)+'/ready',{});
-      else if(action==='preview'){opponentOpen=!opponentOpen;syncOpponent();if(!opponentOpen)container.scrollTop=0;}
+      else if(action==='preview'){opponentOpen=!opponentOpen;syncOpponent();if(!opponentOpen||root.matchMedia?.('(min-width:560px) and (max-height:500px) and (orientation:landscape)')?.matches)container.scrollTop=0;}
       else if(action==='tool')useTool(b.dataset.tool);
       else if(action==='pass')submitAction({kind:'pass'});
       else if(action==='retry')retry();

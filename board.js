@@ -81,6 +81,7 @@
       this.chapter=1; this.restoredCount=0; this.chapterCleared=false; this._landmarkSignature="";
       this.selected=null; this.pointer=null; this.snapshot=null; this.disabled=false; this.blastMode=false; this.blastItem=null;
       this._instance=++nextInstance; this._epoch=0; this._renderVersion=0;
+      this._deliveryRevision=0; this._deliveryFrameKey=null;
       this._tracks=new Map(); this._animations=this._tracks; this._states=new Map(); this._retiring=new Set(); this._cues=new Set(); this._raf=0;
       this._focus={r:0,c:0}; this._suppressClickUntil=0; this._disposed=false;
       this.media=root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : {matches:false};
@@ -455,7 +456,26 @@
     async render(snapshot,kind='static') {
       if(!snapshot?.board || this._disposed) return;
       const epoch=this._epoch,keep=new Set(),pending=[],newCounts=Array(this.cols).fill(0);
-      this._renderVersion++; this.snapshot=snapshot;
+      this._renderVersion++;
+      // Repainting the same logical board keeps its in-flight delivery alive.
+      // A different board permanently retires that cue, even if the old board
+      // is rendered again before landing. Input still uses every render version.
+      const frameKey=JSON.stringify([snapshot.level??null,snapshot.board,snapshot.mask??null,snapshot.blockers??null,
+        snapshot.buds??null,snapshot.terrain??null,snapshot.traps??null,snapshot.delivery??[],snapshot.deliveryExits??null,snapshot.duelHazards??[]]);
+      if(frameKey!==this._deliveryFrameKey){this._deliveryFrameKey=frameKey;this._deliveryRevision++;}
+      const deliveryRevision=this._deliveryRevision,deliveries=new Set(),landed=new Set(),instantDeliveries=[];
+      const deliveryVisible=()=>epoch===this._epoch&&deliveryRevision===this._deliveryRevision&&!this._disposed&&!document.hidden
+        &&this.board.isConnected&&this.board.getClientRects().length&&root.getComputedStyle(this.board).visibility==='visible';
+      let deliveryAnnounced=false;
+      const deliveryLanded=node=>{
+        landed.add(node);
+        if(deliveryAnnounced||!deliveries.size||landed.size!==deliveries.size)return;
+        deliveryAnnounced=true;
+        // Several parcels in one fall share one completion cue.
+        if(!deliveryVisible())return;
+        this.onCue?.('delivery',snapshot);
+      };
+      this.snapshot=snapshot;
       this._renderMask(snapshot);this._renderBlockers(snapshot);
       const refillStarts=this._refillStarts(snapshot);
       for(let c=0;c<this.cols;c++) for(let r=0;r<this.rows;r++) {
@@ -523,19 +543,29 @@
       for(const [id,node] of [...this.nodes])if(!keep.has(id)){
         this.nodes.delete(id);
         const delivered=kind==='fall'&&node.dataset.kind==='delivery'&&(snapshot.deliveryHit||[]).find(hit=>hit.delivered&&String(hit.id)===node.dataset.deliveryId);
+        if(delivered)deliveries.add(node);
         if(delivered&&!this.reducedMotion){
           this._retiring.add(node);node.classList.add('retiring');node.tabIndex=-1;node.setAttribute('aria-hidden','true');
           if(document.activeElement===node)this.board.focus({preventScroll:true});
           const point=this._position(delivered.after,delivered.c),target=pose(point.x,point.y);
           pending.push(this._motion(node,from=>{
             const fall=fallTrajectory(from,target),duration=fall.flight+160;
-            this._cue(fall.flight,()=>{const center=this.center(delivered.after,delivered.c);this.fx?.shockwave?.(center.x,center.y,'#e7b955',{scale:.8});});
+            this._cue(fall.flight,()=>{
+              if(deliveryVisible()){
+                const center=this.center(delivered.after,delivered.c);this.fx?.shockwave?.(center.x,center.y,'#e7b955',{scale:.8});
+              }
+              deliveryLanded(node);
+            });
             return {duration,gate:fall.flight+80,final:{...target,o:0,sx:.5,sy:.5},sample:t=>{
               const state=fall.sample(t),fade=smooth((t-fall.flight)/160);return {...state,o:1-fade,sx:state.sx*(1-fade*.5),sy:state.sy*(1-fade*.5)};
-            },finish:()=>this._forget(node)};
+            },finish:()=>{this._forget(node);deliveryLanded(node);}};
           }));
-        }else if(!this._retiring.has(node))this._forget(node);
+        }else{
+          if(!this._retiring.has(node))this._forget(node);
+          if(delivered)instantDeliveries.push(node);
+        }
       }
+      for(const node of instantDeliveries)deliveryLanded(node);
       this._renderBuds(snapshot);this._renderTerrain(snapshot);
       // ARIA ownership follows logical rows without moving live DOM elements.
       for(let r=0;r<this.rows;r++)this.rowNodes[r].setAttribute('aria-owns',
@@ -872,7 +902,7 @@
       this._states.clear();this._cues.clear();
       for(const row of this.rowNodes)row.setAttribute('aria-owns','');
       this.wrap.style.transform='';this.wrap.style.opacity='';
-      this.selected=null; this.snapshot=null; this._focus={r:0,c:0}; this._suppressClickUntil=0;
+      this.selected=null; this.snapshot=null; this._deliveryFrameKey=null; this._deliveryRevision++; this._focus={r:0,c:0}; this._suppressClickUntil=0;
       this.setBlastMode(false);
     }
     destroy() {

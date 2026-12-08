@@ -446,3 +446,31 @@ body[data-v2-screen=home] .page-footer,body[data-v2-screen=garden] .page-footer{
 @media(prefers-reduced-motion:reduce){
   #v2-home.simple-home button{transition:none;animation:none}
 }
+/* Static previews mirror the saved puzzle, including its remaining layers. */
+.competition-board-preview .preview-cell{position:relative;isolation:isolate}
+.competition-board-preview .preview-cell>span{pointer-events:none;box-sizing:border-box}
+.competition-board-preview .preview-art{position:relative;z-index:2;display:block;width:94%;height:94%}
+.competition-board-preview .preview-art>svg{display:block;width:100%;height:100%}
+.competition-board-preview .preview-cell.has-special .preview-art{width:82%;height:82%}
+.competition-board-preview .preview-cell.is-blocker{background:#e9d9bd}
+.competition-board-preview .preview-cell.is-blocker .preview-art{width:100%;height:100%}
+.competition-board-preview .preview-special{position:absolute;inset:0;z-index:3}
+.competition-board-preview .preview-special>svg{display:block;width:100%;height:100%}
+.competition-board-preview .preview-floor{position:absolute;inset:0;z-index:1;border:2px solid #e6c77d;border-radius:7px;background:#fff0b8;box-shadow:inset 0 0 0 1px #fff8da}
+.competition-board-preview .preview-floor[data-hp="2"]{border-color:#c9a950;background:#edd888}
+.competition-board-preview .preview-terrain{position:absolute;inset:0;z-index:4;border:2px solid #7daed0;border-radius:7px;background:linear-gradient(135deg,#d1efff77,#f4fcff10 48%,#cbe8f355);box-shadow:inset 0 0 0 1px #f7fcffbb;color:#477ca5}
+.competition-board-preview .preview-terrain[data-kind="crate"]{border-color:#a77a47;background:#d7a66a22;color:#8a663d}
+.competition-board-preview .preview-terrain[data-kind="weed"]{border-color:#739954;border-style:dashed;background:#8eb96e22;color:#648b4c}
+.competition-board-preview .preview-terrain>svg{position:absolute;right:0;bottom:0;width:35%;height:35%;min-width:10px;min-height:10px}
+.competition-board-preview .preview-floor>b,.competition-board-preview .preview-terrain>b,.competition-board-preview .preview-blocker-hp{position:absolute;right:0;top:0;z-index:6;display:grid;place-items:center;min-width:10px;min-height:10px;border-radius:3px;background:#fff8df;color:#725b2e;font:800 8px/1 system-ui}
+.competition-board-preview .preview-floor>b{left:0;right:auto;top:auto;bottom:0}
+.competition-board-preview .preview-terrain>b{background:#f5fbff;color:#426480}
+.competition-board-preview .preview-floor>b:empty,.competition-board-preview .preview-terrain>b:empty,.competition-board-preview .preview-blocker-hp:empty{display:none}
+.competition-board-preview .preview-trap{position:absolute;inset:0;z-index:5;border:1.5px dashed #9975b4;border-radius:7px}
+.competition-board-preview .preview-trap>.icon{position:absolute;right:0;bottom:0;width:40%;height:40%;min-width:11px;min-height:11px;padding:1px;border-radius:3px;background:#765394;color:#fff3d1}
+.competition-board-preview .preview-exit{position:absolute;left:27%;right:27%;bottom:0;z-index:7;display:block;color:#8b642c;filter:drop-shadow(0 1px 0 #fff)}
+.competition-board-preview .preview-exit>svg{display:block;width:100%;height:auto}
+.competition-board-preview .preview-legacy-delivery{position:absolute;left:0;top:0;z-index:6;width:45%;height:45%;color:#b78132;filter:drop-shadow(0 1px 0 #fff)}
+.competition-board-preview .preview-legacy-delivery>.icon{width:100%;height:100%}
+.competition-board-preview .preview-cell *{animation:none!important;transition:none!important}
+

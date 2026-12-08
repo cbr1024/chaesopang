@@ -108,6 +108,12 @@ body[data-v2-screen=online] .page-footer,body[data-v2-screen=online] .app-header
 .onl-mini-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;max-width:216px;margin:0 auto}
 .onl-mini-board>span{position:relative;display:block;aspect-ratio:1;min-width:0;background:#e7e9df;border-radius:7px;overflow:hidden}
 .onl-mini-board svg{display:block;width:100%;height:100%}
+.onl-mini-art{display:block;width:100%;height:100%}
+.onl-mini-special{position:absolute;inset:0;pointer-events:none}
+.onl-mini-special *{animation:none!important}
+.onl-mini-hazard{position:absolute;left:0;top:0;width:40%;height:40%;display:grid;place-items:center;z-index:2;background:#f8fff4;color:#55773e;border-radius:0 0 4px 0;pointer-events:none}
+.onl-mini-board>span[data-kind=frost]>.onl-mini-hazard{background:#f1fbff;color:#347faa}
+.onl-mini-board .onl-mini-hazard>.icon{width:85%;height:85%}
 .onl-mini-board>span.has-hazard{outline:2px solid #88a471;outline-offset:-2px}
 .onl-mini-board>span[data-kind=frost]{outline-color:#73acd1}
 .onl-preview-caption{font-size:12px;line-height:1.4;text-align:center;color:#8b7b96;margin:8px 0 0}
@@ -228,7 +234,7 @@ body[data-v2-screen="online"] #online-screen{flex:1 1 0;min-height:0;overflow-y:
 .onl-game{position:relative}
 .onl-scoreboard{grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);gap:5px;padding:7px 8px;background:#fff;border:1px solid #e1e6ee;border-radius:15px;box-shadow:none}
 .onl-score-side>small{color:#657286;font-size:11px;line-height:1.35}
-.onl-score-side>strong{color:#77569b;font-size:27px;line-height:1.15;font-weight:850}
+.onl-score-side>strong{color:#77569b;font-size:27px;line-height:1.15;font-weight:850;white-space:nowrap}
 .onl-score-side.is-self>strong{color:#315dba}
 .onl-score-side>span{color:#657286;font-size:10px;line-height:1.3;min-height:13px;margin-top:2px}
 .onl-me-tag{background:#eaf0fb;color:#315dba;font-size:9px}
@@ -365,7 +371,25 @@ body[data-v2-screen="online"] #online-screen{
  body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-opponent-preview{grid-column:2;grid-row:4;justify-self:end;width:118px;margin:0;padding:6px}
  body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-mini-board{max-width:104px;gap:2px}
  body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-preview-caption{font-size:10px;margin-top:4px}
- body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-activity-row{width:calc(100% - 126px);flex-direction:column;align-items:stretch;gap:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])){--online-preview-size:clamp(140px,calc(var(--visible-viewport-height,100dvh) - 180px),156px);grid-template-rows:44px calc(var(--online-preview-size) + 22px) max-content max-content max-content;row-gap:4px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-scoreboard{width:calc(100% - var(--online-preview-size) - 16px);height:calc(var(--online-preview-size) + 22px);grid-template-columns:minmax(0,1fr);grid-template-rows:none;align-content:space-between;padding:3px;gap:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-score-side>:is(small,span){font-size:9px;line-height:1.1;min-height:0;margin:0}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-score-side>strong{font-size:14px;line-height:1.1}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-me-tag{font-size:8px;line-height:1.1;padding:0 2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-clock{padding:0}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-clock-label{font-size:8px;line-height:1.1}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-clock-value{font-size:20px;line-height:1.05}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-clock-track{height:2px;margin-top:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-score-center>.onl-gap{font-size:8px;line-height:1.1;margin:1px 0 0}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-incoming{font-size:9px;line-height:1.1;padding:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-opponent-preview{grid-row:2;width:calc(var(--online-preview-size) + 8px);padding:3px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-mini-board{width:var(--online-preview-size);max-width:var(--online-preview-size)}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-mini-hazard{width:46%;height:46%}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-preview-caption{font-size:9px;line-height:12px;margin-top:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-tools .onl-tool{min-height:44px!important;padding:2px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-tools .onl-tool>:is(.icon,.cult-icon){width:22px;height:22px}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-tools .onl-tool>strong{font-size:10px;line-height:1.1}
+ body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-game:has(.onl-opponent-preview:not([hidden])) .onl-activity-row{width:100%;flex-direction:row;align-items:center;gap:6px}
  body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-message,
  body[data-v2-screen="online"] #online-screen[data-online-view="game"] .onl-retry-row{margin-left:calc(var(--online-landscape-board) + 12px)}
 }

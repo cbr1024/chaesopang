@@ -59,18 +59,18 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <link rel="stylesheet" href="world.css?v=a834908674b3">
 <link rel="stylesheet" href="plush.css?v=2ea826fd6e73">
 <link rel="stylesheet" href="accessibility.css?v=4c963a9f8059">
-<link rel="stylesheet" href="home-v2.css?v=ee553e7e6f63">
+<link rel="stylesheet" href="home-v2.css?v=c864e3707be9">
 <link rel="stylesheet" href="fun-loop.css?v=bec90a7d0ac6">
 <link rel="stylesheet" href="experience.css?v=a0f1282c7882">
 <link rel="stylesheet" href="cultivation.css?v=88d961921ee2">
 <link rel="stylesheet" href="duel.css?v=43267de977c4">
 <link rel="stylesheet" href="responsive.css?v=91d45de7907b">
 <link rel="stylesheet" href="play-status.css?v=9ab57eee2949">
-<link rel="stylesheet" href="online-duel.css?v=efa31c8c562c">
+<link rel="stylesheet" href="online-duel.css?v=ef7b94de5fcc">
 <link rel="stylesheet" href="entry-ui.css?v=6367fab338e7">
 <link rel="stylesheet" href="competition-ui.css?v=ccc1df52071e">
 <link rel="stylesheet" href="competition-board.css?v=44bd4d0bc65a">
-<link rel="stylesheet" href="competition-evolution.css?v=85702161fcfd">
+<link rel="stylesheet" href="competition-evolution.css?v=e03aa1e6211e">
 <script defer src="entry-ui.js?v=6b04476e9900"></script>
 <script defer src="game-config.js?v=dbacc7a11407"></script>
 <script defer src="session-guard.js?v=b33599a50396"></script>
@@ -96,17 +96,17 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <script defer src="competition-progress.js?v=b83ee25ccdaa"></script>
 <script defer src="progress.js?v=910b3e6f922b"></script>
 <script defer src="effects.js?v=65ff90e68a48"></script>
-<script defer src="board.js?v=d9137a73d3d3"></script>
+<script defer src="board.js?v=7357130b9aba"></script>
 <script defer src="ranking-client.js?v=4362adfa0ab5"></script>
 <script defer src="account-backup.js?v=462e9e5e6141"></script>
-<script defer src="home-v2.js?v=a3a1fb6e65f9"></script>
+<script defer src="home-v2.js?v=87e92836d48a"></script>
 <script defer src="cultivation-view.js?v=449d137de5ec"></script>
 <script defer src="cultivation-controller.js?v=66ddd6875ba9"></script>
 <script defer src="play-status.js?v=31e39f14afa6"></script>
 <script defer src="play-clock.js?v=f2d6453628a0"></script>
 <script defer src="time-limit.js?v=a34396e700b8"></script>
-<script defer src="online-duel-ui.js?v=13e4444ed87a"></script>
-<script defer src="app.js?v=4f8584264170"></script>
+<script defer src="online-duel-ui.js?v=2443603cc4e5"></script>
+<script defer src="app.js?v=b5eb0a2787a5"></script>
 </head>
 <body>
 <section id="startup-screen" class="startup-screen" role="dialog" aria-modal="true" aria-labelledby="startup-title" aria-describedby="startup-step" aria-busy="true" tabindex="-1" data-state="loading">
@@ -153,6 +153,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
     <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M8 15a6 6 0 1 1 8 0l-1 3H9l-1-3ZM9 21h6M10 18v-5m4 5v-5m-4 0h4"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
 <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21S2 15 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 7-10 13-10 13Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-floor" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="#fff0b8" stroke="#b39139" stroke-width="1.5"/><path d="M7 7h10v10H7Z" fill="none" stroke="#d5b354" stroke-width="1.5"/></symbol>
 <symbol id="i-flower" viewBox="0 0 24 24"><path d="M12 3c5-7 12 2 6 6 8 1 5 12-2 9-1 8-12 7-11-1-8 1-8-10 0-10-1-6 6-8 7-4Z" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="3" fill="#fff2b4"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5ZM9 3v16M15 5v16"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5c-3-3-7-3-10-1v16c3-2 7-2 10 1 3-3 7-3 10-1V4c-3-2-7-2-10 1ZM12 5v16"/></symbol>
@@ -240,7 +241,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 
       <section id="duel-panel" class="duel-panel" aria-label="컴퓨터 상대와 점수 비교" hidden></section>
       <div class="mission-bar">
-        <div class="mission-group"><span class="stat-label">이번 퍼즐 목표</span><div class="mission-goals" id="mission-goals"></div></div>
+        <button type="button" class="mission-group" id="goal-help" aria-haspopup="dialog" aria-label="이번 퍼즐 목표와 방법 보기"><span class="stat-label">이번 퍼즐 목표</span><span class="mission-goals" id="mission-goals"></span></button>
         <div class="move-counter"><span class="stat-label">남은 횟수</span><strong id="moves">24</strong></div>
         <button class="pause-button" id="pause-button" aria-label="일시 정지"><svg class="icon"><use href="#i-pause"/></svg></button>
       </div>
