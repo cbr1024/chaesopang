@@ -333,3 +333,52 @@ body[data-v2-screen="play"][data-v2-mode="duel"] .fever-multiplier{min-width:27p
 body[data-v2-screen="play"][data-v2-mode="duel"] .play-hint{grid-column:1/-1;grid-row:6;margin:0}
 body[data-v2-screen="play"][data-v2-mode="duel"] .finish-dock{grid-column:1/-1;grid-row:4}
 
+/* Long read-only rules keep their title, close action and footer outside the scroll area. */
+.modal.goals-modal,.modal.help{display:grid;grid-template-columns:minmax(0,1fr) 48px;grid-template-rows:minmax(48px,auto) minmax(0,1fr) auto;gap:8px;overflow:hidden}
+.modal.goals-modal>.modal-close,.modal.help>.modal-close{position:static;float:none;margin:0;grid-column:2;grid-row:1;align-self:start}
+.modal.goals-modal>.modal-art,.modal.help>.modal-art{display:none}
+.modal.goals-modal>h2,.modal.help>h2{grid-column:1;grid-row:1;align-self:center;margin:0;padding:0;text-align:left}
+.modal.goals-modal>#modal-content,.modal.help>#modal-content{grid-column:1/-1;grid-row:2;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:8px}
+.modal.goals-modal>.modal-actions,.modal.help>.modal-actions{grid-column:1/-1;grid-row:3;margin-top:0}
+
+/* Backup forms keep their header in its own row and scroll as one surface.
+   The close action scrolls with the header, so it cannot cover instructions
+   when a keyboard or enlarged text leaves only a short visible viewport. */
+.modal.backup-modal{display:grid;grid-template-columns:minmax(0,1fr) 48px;grid-auto-rows:max-content;gap:8px;overflow-y:auto}
+.modal.backup-modal>.modal-close{position:static;float:none;margin:0;grid-column:2;grid-row:1;align-self:start}
+.modal.backup-modal>.modal-art{display:none}
+.modal.backup-modal>h2{grid-column:1;grid-row:1;align-self:center;margin:0;padding:0;text-align:left}
+.modal.backup-modal>#modal-content{grid-column:1/-1;grid-row:2;min-height:0;overflow:visible}
+.modal.backup-modal>.modal-actions{grid-column:1/-1;grid-row:3;margin-top:0}
+
+/* The tool's own label carries the targeting instruction. Keep its full text
+   available to assistive tech without creating a temporary game-grid row. */
+body[data-v2-screen="play"][data-v2-mode="campaign"] #play-hint[data-targeting],
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-actions:has(.is-selected) .duel-tools-heading{
+  position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;
+  overflow:hidden;white-space:nowrap;clip-path:inset(50%);pointer-events:none
+}
+body[data-v2-screen="play"] #v2-playfield #cult-item-bar [data-competition-trap] > strong{
+  position:absolute;display:grid;place-items:center;top:5px;left:calc(50% + 6px);
+  min-width:18px;height:18px;border-radius:12px;color:#fff;background:#655788;
+  border:1px solid #fff;font-size:11px;line-height:1;font-variant-numeric:tabular-nums
+}
+body[data-v2-screen="play"] #v2-playfield #cult-item-bar [data-competition-trap][aria-pressed="true"]{
+  outline:2px solid #8363ac;outline-offset:-2px
+}
+body[data-v2-screen="play"] #v2-playfield .play-tools button[aria-pressed="true"] > span:last-of-type{white-space:nowrap}
+@media(min-height:700px){
+  body[data-v2-screen="play"] #v2-playfield #cult-item-bar [data-competition-trap] > strong{
+    top:6px;left:calc(50% + 10px);min-width:20px;height:20px;font-size:12px
+  }
+}
+/* Reserve a warning line for the CPU match. Attack and targeting feedback
+   share this line, while the CPU's most recent action stays visible. */
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-panel.duel-panel-compact{
+  grid-template-rows:auto auto 22px
+}
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-panel .duel-warning{
+  grid-row:3;height:100%;box-sizing:border-box;min-height:0;overflow:auto;
+  align-content:center;padding:2px 4px
+}
+body[data-v2-screen="play"][data-v2-mode="duel"] #duel-panel .duel-opponent-preview{grid-row:4}

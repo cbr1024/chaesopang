@@ -15,8 +15,8 @@
     $('session-description').textContent=reason==='recovery'
       ?'저장 기록의 복구를 마칠 때까지 게임을 멈췄어요. 저장 공간과 기기 저장 권한을 확인한 뒤 다시 불러와 주세요.'
       :reason==='blocked'
-      ?'기록을 안전하게 간직하려고 한 창에서만 플레이해요. 다른 게임 창을 닫은 뒤 다시 불러와 주세요.'
-      :'다른 창의 기록이나 새로 저장된 진행을 확인했어요. 최신 기록을 불러오면 안전하게 이어갈 수 있어요.';
+      ?'다른 게임 창을 닫고 다시 불러와 주세요.'
+      :'진행 기록이 바뀌었어요. 다시 불러오면 이어서 할 수 있어요.';
     document.querySelector('.app-shell').inert=true;
     $('modal-backdrop').inert=true;
     notice.hidden=false;document.body.style.overflow='hidden';
@@ -36,7 +36,18 @@
   window.addEventListener('pageshow',event=>{if(event.persisted)blockSession('resume');});
   // Complete or roll back an interrupted three-key restore before any reader
   // constructs a profile or an authenticated ranking client.
-  try{LumiAccountBackup.recover();}
+  let deviceWarning=false;
+  window.addEventListener('lumi:device-write-error',()=>{
+    if(deviceWarning)return;
+    deviceWarning=true;
+    const warn=()=>{if(!sessionInterrupted)toast('기기 백업을 쓰지 못했어요. 저장 공간을 확인해 주세요.',4000);};
+    if(window.LumiEntry?.isPreparing())setTimeout(warn,1500);else warn();
+  });
+  try{
+    LumiAccountBackup.recover();
+    if(window.LumiDeviceProgress)await window.LumiDeviceProgress.prepare();
+    if(window.LumiEntryBootstrap?.failure||sessionInterrupted){sessionGuard.release();return;}
+  }
   catch(error){sessionGuard.release();window.LumiEntry?.fail(error.message||'기록 복구를 마치지 못했어요. 저장 공간과 기기 저장 권한을 확인한 뒤 다시 불러와 주세요.');return;}
   const icon = id => '<svg class="icon" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
   const fmt = n => Math.round(n).toLocaleString('ko-KR');
@@ -53,6 +64,10 @@
       ?'더 새로운 버전에서 저장한 기록이에요. 원본을 보호하고 있으니 앱을 업데이트한 뒤 다시 불러와 주세요.'
       :'기록을 안전하게 읽고 보관하지 못했어요. 원본은 변경하지 않았어요. 저장 공간과 기기 저장 권한을 확인한 뒤 다시 불러와 주세요.');
     return;
+  }
+  if(window.LumiDeviceProgress && !recordRecovery.kind){
+    const raw=localStorage.getItem(LumiProgress.KEY);
+    if(raw)window.LumiDeviceProgress.queue(raw);
   }
   const profile = initial.profile;
   const settings = initial.settings;
@@ -113,20 +128,21 @@
   function detachPlayClock() {
     pausePlayClock();playClockContext=null;
   }
-  function beginPlayClock(key) {
+  function beginPlayClock(key,definition=null,continuing=true) {
     pausePlayClock();
-    if(isCompetition()){playClockContext=null;renderPlayClock();return;}
-    const restored=LumiTimeLimit.restore(profile.playTimes?.[mode],key);
-    playClockContext={mode,key,limitMs:restored.limitMs};
+    const slot=isCompetition()?'competition':mode;
+    const limitMs=isCompetition()?LumiTimeLimit.stageLimitMs(definition||activeDefinition()):undefined;
+    const restored=LumiTimeLimit.restore(continuing?profile.playTimes?.[slot]:null,key,{limitMs});
+    playClockContext={mode:slot,key,limitMs:restored.limitMs};
     playClock.reset({elapsedMs:restored.elapsedMs});
     lastClockCheckpoint=restored.elapsedMs;
     renderPlayClock();
   }
   function timeStatus(){return LumiTimeLimit.status(playClock.sample(),{limitMs:playClockContext?.limitMs});}
   function hasTimeToAct(){
-    if(storageNotice){pausePlayClock();toast('기록 저장이 멈춰 있어요. 위의 다시 저장을 눌러 주세요.',3500);return false;}
+    if(storageNotice){pausePlayClock();toast('저장하지 못했어요. 다시 저장을 눌러 주세요.',3500);return false;}
     if(gameEnded())return false;
-    if(isCompetition())return true;
+    if(!playClockContext)return false;
     if(!timeStatus().expired)return true;
     expirePlayTime();return false;
   }
@@ -140,7 +156,7 @@
     }else{
       // Keep the engine's board state valid. A timed-out round is settled here,
       // not by inventing moves or mutating its strict win/over invariants.
-      resultDetails={timeExpired:true};legacySession=null;if(rankRun)ranking.abandonRun();rankRun=null;
+      resultDetails={timeExpired:true};if(!isCompetition())legacySession=null;if(rankRun)ranking.abandonRun();rankRun=null;
     }
     resultDetails.persisted=rememberSession();
     renderPlayClock();controls();audio.play('lose');
@@ -148,9 +164,8 @@
     showModal(mode==='duel'?'duel-result':'lose');return true;
   }
   function renderPlayClock() {
-    $('play-clock').hidden=isCompetition();
-    $('play-status').setAttribute('aria-label',isCompetition()?'목표 진행':'남은 시간과 진행 상태');
-    if(isCompetition())return;
+    if(!playClockContext)return;
+    $('play-clock').hidden=false;
     const status=timeStatus(),value=LumiPlayStatus.formatDuration(status.remainingMs,{countdown:true});
     if($('play-clock-value').textContent!==value)$('play-clock-value').textContent=value;
     $('play-clock').dataset.state=status.state;$('play-clock').dataset.urgency=status.urgency;
@@ -201,9 +216,9 @@
       if(!major&&!special){if(cleared)audio.play('bloom');else if(delivered)audio.play('seedReward');}
       if(major)combo(event.combo,false,event.specialCombo);else if(event.combo>1)combo(event.combo);
       if(mode==='campaign'){
-        if(event.combo>=4)buddy('excited',event.combo+'연쇄! 우리 정말 잘 맞는다!','combo');
+        if(event.combo>=4)buddy('excited',event.combo+'콤보! 우리 정말 잘 맞는다!','combo');
         else if(special)buddy('excited','반짝! 우리 마법이 터졌어!','special');
-        else buddy('happy',event.combo>1?event.combo+'연쇄! 행복이 이어져!':'좋아! 마음이 한 뼘 가까워졌어.','match');
+        else buddy('happy',event.combo>1?event.combo+'콤보!':'좋아! 마음이 한 뼘 가까워졌어.','match');
       }
       collectionTrails(event);hud(event);
     }},
@@ -217,17 +232,28 @@
     fx.setPaused(true);audio.suspend(true);LumiMobile.stopFeedback?.();
   };
 
-  function unlockAudio() { if(!sessionInterrupted)audio.unlock(); }
+  let audibleMix = null;
+  function unlockAudio() {
+    if(!sessionInterrupted && nativeActive && settings.volume>0 && (settings.music||settings.sfx))audio.unlock();
+  }
   function applyAudio() {
     audio.setMusicEnabled(settings.music); audio.setSfxEnabled(settings.sfx);
     audio.setVolume(settings.volume); audio.setEnabled(settings.music || settings.sfx);
-    const enabled=settings.music || settings.sfx;
+    const enabled=settings.volume>0 && (settings.music || settings.sfx);
     $('sound-button').innerHTML=icon(enabled?'sound':'muted');
     $('sound-button').setAttribute('aria-label',enabled?'전체 소리 끄기':'전체 소리 켜기');
     $('sound-button').setAttribute('aria-pressed',String(enabled));
   }
   applyAudio();
-  document.addEventListener('pointerdown',unlockAudio,{passive:true});
+  for(const eventName of ['pointerdown','pointerup','touchend','click']){
+    document.addEventListener(eventName,unlockAudio,{capture:true,passive:true});
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('button:not(:disabled)');
+    if(!button||sessionInterrupted||!nativeActive||!settings.volume||!settings.sfx)return;
+    if(button.matches('#v2-home [data-action="main"],#v2-home [data-action="play"]'))audio.play('start');
+    else if(button.matches('#settings-button,#v2-home button,#v2-nav button,#v2-home-back,#modal-close,#cult-profile-submit'))audio.play('button');
+  },true);
   document.addEventListener('keydown',event=>{if(['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))unlockAudio();});
 
   function persist() {
@@ -247,10 +273,17 @@
     if(mode==='duel'&&duel){profile.duel=duel.exportState();return persist();}
     if(mode==='daily')return persist();
     if(isCompetition()){
-      LumiCompetitionProgress.checkpoint(profile,game,level,maxCombo);storedSession=competition.session;
+      LumiCompetitionProgress.checkpoint(profile,resultDetails.timeExpired?null:game,level,maxCombo);storedSession=competition.session;
     }else legacySession=game && !gameEnded() ? {level,game:game.exportState(),shuffles,blasts,maxCombo,cultivationRunId,journey:LumiJourney.createRun(level,journeyRun)} : null;
     return persist();
   }
+  const boardFeedbackLayout=window.matchMedia('(min-width: 560px) and (max-height: 500px)');
+  function placeBoardToast(){
+    const besideBoard=boardFeedbackLayout.matches&&screen==='play'&&mode==='campaign'&&game instanceof LumiCompetitionEngine.Game;
+    const host=$(besideBoard?'play-feedback':'board-wrap'),notice=$('board-toast');
+    if(host&&notice.parentElement!==host)host.append(notice);
+  }
+  boardFeedbackLayout.addEventListener('change',placeBoardToast);
   function toast(text,duration=2300) {
     clearTimeout(toastTimer);
     if(mode==='duel'&&duel&&screen==='play'){
@@ -260,7 +293,7 @@
       toastTimer=setTimeout(()=>{duelNotice='';if(mode==='duel'&&duel&&screen==='play')renderDuelHUD();},duration);
       return;
     }
-    duelNotice='';$('board-toast').textContent=text; $('board-toast').classList.add('visible');
+    placeBoardToast();duelNotice='';$('board-toast').textContent=text; $('board-toast').classList.add('visible');
     toastTimer=setTimeout(()=>$('board-toast').classList.remove('visible'),duration);
   }
   const isCompetition=()=>mode==='campaign'&&game instanceof LumiCompetitionEngine.Game;
@@ -275,7 +308,15 @@
     $('intro-guide').hidden=true;
     const contextual=Boolean(text||selectedItem||blastMode||game?.snapshot().awaitingTrapTools);
     $('play-hint').hidden=!contextual;
-    $('play-hint').textContent=text || (selectedItem?(selectedItem==='trap-tool'?(mode==='duel'?'덩굴이나 서리 칸을 골라요. 해제도 1턴을 써요.':'자물쇠 함정을 눌러 풀어 주세요.'):toolName(selectedItem)+' 도구를 사용할 칸을 눌러 주세요.'):game?.snapshot().awaitingTrapTools?'남은 함정을 도구로 풀면 완료! 함정 도구를 눌러 주세요.':null) || (blastMode?(isCompetition()?'부술 한 칸을 골라 주세요.':'폭탄을 사용할 칸을 골라 주세요.'):'');
+    const aimingAtCell=mode==='campaign'&&!text&&Boolean(blastMode||selectedItem);
+    $('play-hint').toggleAttribute('data-targeting',aimingAtCell);
+    $('play-hint').setAttribute('role','status');
+    const hammerLabel=$('blast-button').lastElementChild;
+    if(hammerLabel&&mode==='campaign')hammerLabel.textContent=blastMode?'칸 선택':isCompetition()?'망치':'폭탄';
+    if(aimingAtCell&&!storageNotice){
+      clearTimeout(toastTimer); $('board-toast').classList.remove('visible');
+    }
+    $('play-hint').textContent=text || (selectedItem?(selectedItem==='trap-tool'?(mode==='duel'?'덩굴이나 서리 칸을 골라요. 해제도 1턴을 써요.':'풀고 싶은 자물쇠를 누르세요.'):toolName(selectedItem)+' 아이템을 쓸 칸을 누르세요.'):game?.snapshot().awaitingTrapTools?'남은 함정을 도구로 풀면 완료! 함정 도구를 눌러 주세요.':null) || (blastMode?(isCompetition()?'망치로 깰 칸을 누르세요.':'폭탄을 놓을 칸을 누르세요.'):'');
   }
   function controls() {
     syncPlayClock();
@@ -291,8 +332,8 @@
     $('shuffle-button').disabled=storageNotice || busy || ended || mode!=='campaign' || shuffles<1;
     $('blast-button').disabled=storageNotice || busy || ended || mode!=='campaign' || blasts<1;
     $('shuffle-count').textContent=shuffles; $('blast-count').textContent=blasts;
-    $('shuffle-button').setAttribute('aria-label','보드 섞기, '+shuffles+'회 남음');
-    $('blast-button').setAttribute('aria-label',(isCompetition()?'한 칸 망치, ':'폭탄, ')+blasts+'회 남음');
+    $('shuffle-button').setAttribute('aria-label','블록 섞기, '+shuffles+'회 남음');
+    $('blast-button').setAttribute('aria-label',(isCompetition()?'망치, ':'폭탄, ')+blasts+'회 남음');
     $('blast-button').setAttribute('aria-pressed',String(blastMode));
     $('blast-button').classList.toggle('active',blastMode);
     $('board').setAttribute('aria-busy',String(busy));
@@ -305,11 +346,11 @@
     document.body.classList.toggle('has-finished',finished);
     if(finished){
       if(mode==='duel'){
-        const result=duel.snapshot().result;$('finish-dock-title').textContent=result.outcome==='win'?'대결에서 이겼어요!':result.outcome==='draw'?'같은 점수, 무승부!':'다음 작전으로 다시 만나요';
+        const result=duel.snapshot().result;$('finish-dock-title').textContent=result.outcome==='win'?'대결에서 이겼어요!':result.outcome==='draw'?'같은 점수, 무승부!':'다음 판에 다시 도전해요!';
         $('finish-dock-stars').textContent=fmt(result.playerScore)+' : '+fmt(result.opponentScore);$('finish-next').textContent='대결 결과 보기 →';return;
       }
       if(mode==='daily'){$('finish-dock-title').textContent='오늘의 도전 완료!';$('finish-dock-stars').innerHTML=starMarkup(LumiFun.medal(game.score));$('finish-next').textContent='도전 기록 보기 →';return;}
-      $('finish-dock-title').textContent=game.won?'단계 클리어!':resultDetails.timeExpired?'시간이 끝났어요':'조금만 더, 함께 해봐요';
+      $('finish-dock-title').textContent=game.won?'단계 클리어!':resultDetails.timeExpired?'시간이 끝났어요':'한 번 더 도전해요!';
       $('finish-dock-stars').innerHTML=game.won?starMarkup(game.stars):icon('heart');
       $('finish-next').innerHTML=(!isCompetition()?'현재 게임으로':game.won?(level<TOTAL?'다음 단계로':'단계 선택'):'다시 도전')+' <span aria-hidden="true">→</span>';
     }
@@ -318,12 +359,17 @@
   function renderToolBar(){
     const bar=$('cult-item-bar');if(!bar)return;
     const visible=mode==='campaign'&&game?.trapGoal>0;
-    bar.hidden=!visible;if(!visible){bar.replaceChildren();return;}
+    bar.hidden=!visible;if(!visible){bar.replaceChildren();delete bar.dataset.signature;return;}
     const count=game.trapTools||0,disabled=busy||gameEnded()||storageNotice||count<1;
     const signature=[count,disabled,selectedItem].join(':');if(bar.dataset.signature===signature)return;
     bar.dataset.signature=signature;bar.setAttribute('aria-label','함정 해제 도구');
     bar.innerHTML='<button type="button" data-competition-trap aria-pressed="'+(selectedItem==='trap-tool')+'" '+(disabled?'disabled':'')+'>'+icon('lock')+'<span>함정 해제</span><strong>'+count+'</strong></button>';
-    bar.querySelector('button').onclick=()=>selectCultivationItem(selectedItem==='trap-tool'?null:'trap-tool');
+    const trapButton=bar.querySelector('button');
+    if(selectedItem==='trap-tool'){
+      trapButton.querySelector('span').textContent='함정 선택';
+      trapButton.setAttribute('aria-label','함정 해제, 대상 선택 중. 다시 눌러 취소');
+    }
+    trapButton.onclick=()=>selectCultivationItem(selectedItem==='trap-tool'?null:'trap-tool');
   }
   function pulse(node) {
     if(!node || motion.matches) return;
@@ -348,9 +394,9 @@
     const crates=(snapshot.blockers||[]).flat().filter(Boolean);
     const crateRule='상자는 움직이지 않아요. 바로 옆에서 매치하거나 특수 블록·망치로 맞히세요. 상자 위 숫자는 그 칸의 남은 겹수예요. 목표 숫자는 남은 상자 칸 수예요.'+(crates.some(c=>c.color!==undefined)?' 채소 그림이 있는 상자는 그 채소를 옆에서 맞춰야 해요. 특수 블록의 직접 타격과 망치는 색과 관계없이 맞힐 수 있어요.':'')+(crates.some(c=>c.release==='burst')?' 별표가 있는 연쇄 상자는 마지막 겹이 없어지면 주변 3×3칸을 한 번 더 터뜨려요.':'')+(crates.some(c=>c.charge!==undefined)?' 번개 상자는 0/2·1/2로 충전을 표시해요. 교환이나 망치로 두 수 연속 맞히면 열려요. 다른 곳만 터뜨린 수에는 충전이 풀려요. 같은 수의 연쇄는 한 번만 세고 섞기·함정 해제는 충전을 유지해요.':'')+(crates.some(c=>c.contents==='row')?' 가로 화살표 상자를 열면 그 자리에 가로 특수 블록이 생겨요.':'')+(crates.some(c=>c.contents==='frost')?' 눈송이 상자를 열면 그 자리에 한 겹 서리가 생겨요. 새 서리도 제거해야 해요.':'');
     add('blockers',snapshot.blockersGoal,snapshot.blockersRemaining,'고정 상자 제거',icon('crate'),crateRule);
-    add('delivery',snapshot.deliveryGoal,snapshot.deliveryRemaining,'씨앗 운반',terrainIcon('delivery'),current?'씨앗 아래 블록을 없애 화살표 출구로 내려보내세요. 씨앗은 매치나 망치로 제거되지 않아요.'+(snapshot.layoutRevision?' 길을 막는 상자·서리를 먼저 제거하면 내려갈 수 있어요.':''):'씨앗이 있는 세로줄의 아래쪽 블록을 제거해 마지막 행까지 내려보내세요. 제거한 아래 칸 수만큼 내려가요.');
+    add('delivery',snapshot.deliveryGoal,snapshot.deliveryRemaining,'씨앗 운반',terrainIcon('delivery'),current?'씨앗 아래 블록을 없애 화살표 출구로 내려보내세요. 씨앗은 매치나 망치로 제거되지 않아요.'+(snapshot.layoutRevision?' 길을 막는 상자·서리를 먼저 제거하면 내려갈 수 있어요.':''):'씨앗 아래 블록을 없애 맨 아래로 내려보내세요. 제거한 아래 칸 수만큼 내려가요.');
     add('traps',snapshot.trapGoal,snapshot.trapsRemaining,'함정 해제',icon('lock'),'아래 함정 해제 도구를 고른 뒤 자물쇠 칸을 누르세요. 매치·'+clearTool+'는 풀리지 않아요.');
-    if(includeScore&&(snapshot.requireScore!==false||!goals.length))add('score',snapshot.target,snapshot.target-snapshot.score,'목표 점수',icon('trophy'),'매치와 연쇄로 목표 점수를 채우세요. 클리어 뒤 받는 남은 이동 보너스는 목표 달성 점수에 포함되지 않아요.');
+    if(includeScore&&(snapshot.requireScore!==false||!goals.length))add('score',snapshot.target,snapshot.target-snapshot.score,'목표 점수',icon('trophy'),'매치와 콤보로 목표 점수를 채우세요. 클리어 뒤 받는 추가 점수는 목표 달성 점수에 포함되지 않아요.');
     return goals;
   }
   function prepareGoals(snapshot){
@@ -425,6 +471,7 @@
     $('fever-progress').setAttribute('aria-label',active?'매치 점수 2배, 교환 '+snapshot.feverTurns+'회 남음':'점수 2배 충전, 채소를 터뜨리면 충전돼요');
     document.body.classList.toggle('is-fever',active);
     $('score').dataset.multiplier=active?'×2':'';
+    $('score').dataset.length=String(Math.min(9,fmt(Math.max(shownScore,snapshot.score)).length+(active?1:0)));
     if(active!==lastFever){lastFever=active;fx.fever(active);audio.setFever(active);}
     $('combo-record').textContent='BEST ×'+maxCombo;
     updateCompanion();
@@ -544,7 +591,7 @@
   }
   function showSpecialCoach(item) {
     if(!item || profile.seenSpecials[item.kind] || gameEnded())return;
-    const copy={row:['가로 팡빛을 만들었어요!','이웃과 바꾸면 가로 한 줄이 팡!'],col:['세로 팡빛을 만들었어요!','이웃과 바꾸면 세로 한 줄이 팡!'],bomb:['씨앗 폭탄을 만들었어요!','이웃과 바꾸면 주변 3×3칸이 팡!'],rainbow:['무지개 빛모습을 만들었어요!','이웃과 바꾸면 그 친구 색이 모두 팡!']}[item.kind];
+    const copy={row:['가로 블록을 만들었어요!','옆 블록과 바꾸면 가로 한 줄이 터져요.'],col:['세로 블록을 만들었어요!','옆 블록과 바꾸면 세로 한 줄이 터져요.'],bomb:['폭탄 블록','옆 블록과 바꾸면 주변 3×3칸이 터져요.'],rainbow:['무지개 블록','바꾼 블록과 같은 색이 모두 터져요.']}[item.kind];
     if(!copy)return;
     const position=game.board.flatMap((row,r)=>row.map((tile,c)=>({tile,r,c}))).find(p=>p.tile.id===item.id);
     if(!position)return;
@@ -560,17 +607,17 @@
     if(busy || modalType || !game || gameEnded() || screen!=='play')return;
     clearHints();blastMode=false;selectedItem=null;view.select(null);controls();setHint();
     const guide=coaching(),pair=mode==='duel'?duel.hint():guide||((isV2Game()||isCompetition())?game.hint():LumiHints.hint(game));
-    if(!pair){if(mode==='duel')toast('잠긴 칸을 해제하거나 아래에서 턴 넘김를 골라 주세요.');return;}
+    if(!pair){if(mode==='duel')toast('잠긴 칸을 해제하거나 아래에서 턴 넘기기를 눌러 주세요.');return;}
     view.showHint(pair);audio.play('hint');
     if(guide){$('intro-guide-text').textContent=guide.text;$('intro-guide').hidden=false;$('play-hint').hidden=true;}
-    else toast('반짝이는 두 친구를 바꿔보세요');
+    else toast('반짝이는 두 블록을 바꿔 보세요.');
     hintTimer=setTimeout(function expireRequestedHint(){const selecting=Boolean(view.pointer||view.selected);clearHints({keepGuide:selecting});if(!selecting)setHint();else if(view.pointer)hintTimer=setTimeout(expireRequestedHint,100);},4500);
   }
   function combo(number,fever=false,special=null) {
-    const words=['팡!','빛이 톡톡!','팡빛 물결!','햇살이 활짝!','모두 함께 팡!'];
-    const comboNames={'line-line':'십자 햇살!','line-bomb':'꽃비 폭풍!','bomb-bomb':'커다란 씨앗 폭발!','rainbow-special':'무지개 팡빛!','rainbow-rainbow':'햇살 대폭발!'};
-    $('combo-label').textContent=fever?'햇살 합창!':comboNames[special]||words[Math.min(number-1,4)];
-    $('combo-caption').textContent=fever?'지금부터 · 다음 교환 3회까지 ×2':special?'특수 팡빛 조합 성공!':number+'연쇄 · 마음을 잇는 팡빛';
+    const words=['팡!','좋아요!','멋져요!','대단해요!','모두 함께 팡!'];
+    const comboNames={'line-line':'십자 팡!','line-bomb':'세 줄 팡!','bomb-bomb':'대폭발!','rainbow-special':'무지개 팡!','rainbow-rainbow':'전체 팡!'};
+    $('combo-label').textContent=fever?'피버 타임!':comboNames[special]||words[Math.min(number-1,4)];
+    $('combo-caption').textContent=fever?'다음 세 번은 점수 두 배!':special?'특수 블록 조합!':number+'콤보!';
     clearTimeout(comboTimer);comboAnimation?.cancel();
     const display=$('combo-display');display.style.removeProperty('opacity');display.style.removeProperty('transform');
     if(motion.matches){
@@ -658,7 +705,7 @@
   }
   function commitCompetition(action,valid,deferUi){
     shuffles=game.tools.shuffle;blasts=game.tools.blast;
-    if(rankRun&&action&&valid&&!ranking.commitAction(action,game.exportState())){rankRun=null;ranking.abandonRun();toast('이번 판은 기기 기록으로 저장돼요.');}
+    if(rankRun&&action&&valid&&!ranking.commitAction(action,game.exportState())){rankRun=null;ranking.abandonRun();toast('이번 판은 순위에 반영되지 않아요.');}
     if(game.won)resultDetails=LumiCompetitionProgress.complete(profile,game,level);
     if(game.won&&rankRun){
       const submittedEpoch=epoch;rankSubmission={status:'sending'};
@@ -677,7 +724,7 @@
   async function playResult(result,before,action=null) {
     if(result.reason==='time-expired')return;
     if(mode==='duel'&&!result.valid){view.select(null);audio.play('invalid');LumiMobile.feedback('invalid');toast(duelFailure(result.reason));return;}
-    if(!result.events.length){if(['frozen','crate'].includes(result.reason)){view.select(null);audio.play('invalid');LumiMobile.feedback('invalid');toast(result.reason==='crate'?'상자 칸은 교환할 수 없어요. 바로 옆에서 매치해 잠금을 열어요.':'서리 칸은 교환할 수 없어요. 직접 매치하거나 특수 팡빛으로 녹여요.',3200);}return;}
+    if(!result.events.length){if(['frozen','crate'].includes(result.reason)){view.select(null);audio.play('invalid');LumiMobile.feedback('invalid');toast(result.reason==='crate'?'상자 옆에서 같은 색을 맞추세요.':'얼어 있는 칸에서 같은 색을 맞추거나 특수 블록을 쓰세요.',3200);}return;}
     const turnEpoch=epoch,focus=view.focusedPosition();
     busy=true;turnInFlight=true;clearHints();dismissSpecialCoach();newSpecial=null;view.select(null);blastMode=false;controls();
     if(result.valid){
@@ -698,7 +745,7 @@
         }
         else if(event.kind==='itemUsed'){audio.play('special');LumiMobile.feedback('special');await view.render(event,'static');}
         else if(event.kind==='swap'){audio.play('swap');await view.render(event,'swap');}
-        else if(event.kind==='invalid'){audio.play('invalid');LumiMobile.feedback('invalid');await view.render(event,'invalid');if(turnEpoch!==epoch)return;toast('세 친구가 모이면 자리를 바꿀 수 있어요',1700);}
+        else if(event.kind==='invalid'){audio.play('invalid');LumiMobile.feedback('invalid');await view.render(event,'invalid');if(turnEpoch!==epoch)return;toast('같은 색을 3개 이상 이어 보세요.',1700);}
         else if(event.kind==='clear'){
           maxCombo=Math.max(maxCombo,event.combo);
           if(mode==='campaign'&&!isCompetition()&&!newSpecial){const made=event.created.find(p=>!profile.seenSpecials[p.tile.special]);if(made)newSpecial={kind:made.tile.special,id:made.tile.id};}
@@ -707,14 +754,14 @@
         else if(event.kind==='crateSpawn'){audio.play('special');LumiMobile.feedback('special');await view.render(event,'crateSpawn');}
         else if(event.kind==='chargeReset'){await view.render(event,'static');}
         else if(event.kind==='fall'){await view.render(event,'fall');}
-        else if(event.kind==='shuffle'){audio.play('shuffle');toast('보드를 섞었어요');await view.render(event,'shuffle');}
+        else if(event.kind==='shuffle'){audio.play('shuffle');await view.render(event,'shuffle');}
         else if(event.kind==='feverStart'){audio.play('feverStart');LumiMobile.feedback('fever');combo(3,true);if(mode==='campaign')buddy('excited','피버 타임! 지금은 점수 두 배!','fever');}
         else if(event.kind==='feverEnd'){audio.play('feverEnd');}
         else if(event.kind==='completionBonus'){
           const from=$('moves').getBoundingClientRect(),to=$('score').getBoundingClientRect();
           toast('남은 '+event.movesRemaining+'회 → 보너스 +'+fmt(event.scoreDelta)+'점',2300);
           audio.play('collect');fx.bonus?.(from.x+from.width/2,from.y+from.height/2,to.x+to.width/2,to.y+to.height/2,event.scoreDelta);
-          buddy('excited','남겨 둔 여유도 반짝이는 선물이야!','clear');
+          buddy('excited','추가 점수까지 받았어!','clear');
           hud(event);await wait(motion.matches?140:560);
         }
         if(turnEpoch!==epoch)return;
@@ -734,10 +781,10 @@
     }
     const snapshot=activeSnapshot();hud(snapshot);refreshTurnUI();
     const turnCombo=Math.max(0,...result.events.filter(event=>event.kind==='clear').map(event=>event.combo||0));
-    $('announcer').textContent=fmt(snapshot.score)+'점, '+snapshot.moves+'회 남음. '+(turnCombo>1?turnCombo+'연쇄. ':'')+puzzleGoals(snapshot).map(g=>g.label+' '+(g.remaining?fmt(g.remaining)+'개 남음':'완료')).join(', ');
+    $('announcer').textContent=fmt(snapshot.score)+'점, '+snapshot.moves+'회 남음. '+(turnCombo>1?turnCombo+'콤보. ':'')+puzzleGoals(snapshot).map(g=>g.label+' '+(g.remaining?fmt(g.remaining)+'개 남음':'완료')).join(', ');
     if(gameEnded()){
       pendingModal=null;
-      setHint(mode==='duel'?'15턴의 대결을 마쳤어요!':mode==='daily'?'15번의 도전을 마쳤어요!':snapshot.won?'단계를 클리어했어요!':'괜찮아요. 새로운 만남이 기다리고 있어요');
+      setHint(mode==='duel'?'15턴의 대결을 마쳤어요!':mode==='daily'?'15번의 도전을 마쳤어요!':snapshot.won?'단계를 클리어했어요!':'다시 도전해 보세요.');
       await wait(motion.matches?100:320);
       if(turnEpoch!==epoch)return;
       busy=false;turnInFlight=false;controls();
@@ -762,7 +809,7 @@
     if(selectedItem){if(mode==='duel')useDuelItem(position);else useCultivationItem(position);return;}
     if(mode==='duel'&&duel.snapshot().playerHazards.some(h=>h.r===position.r&&h.c===position.c)){view.select(null);audio.play('invalid');toast('잠긴 칸이에요. 함정 해제 도구나 망치로 해제할 수 있어요.');return;}
     if(!blastMode&&game.blockers?.[position.r]?.[position.c]){view.select(null);audio.play('select');toast(LumiArt.crateDescription(game.blockers[position.r][position.c]),4800);return;}
-    if(!blastMode&&['frost','crate'].includes(game.terrain?.[position.r]?.[position.c]?.kind)){view.select(null);audio.play('invalid');LumiMobile.feedback('invalid');toast(game.terrain[position.r][position.c].kind==='crate'?'상자 옆에서 매치해 잠금을 풀어요.':'이 칸의 서리를 직접 매치하거나 특수 팡빛으로 녹여요.');return;}
+    if(!blastMode&&['frost','crate'].includes(game.terrain?.[position.r]?.[position.c]?.kind)){view.select(null);audio.play('invalid');LumiMobile.feedback('invalid');toast(game.terrain[position.r][position.c].kind==='crate'?'상자 옆에서 같은 색을 맞추세요.':'이 칸을 포함해 같은 색을 맞추거나 특수 블록을 쓰세요.');return;}
     if(blastMode){
       if(blasts<1)return;
       const before=game.collected.slice();playResult(computePlayAction(()=>{const result=game.blast(position);if(result.valid){if(isCompetition())blasts=game.tools.blast;else blasts--;}return result;}),before,{kind:'blast',position:{...position}});
@@ -790,7 +837,7 @@
     const item=LumiCultivation.ITEMS.find(i=>i.id===id),power=item?LumiRewards.bond(companionXp(item.type,false)).level:1;
     const trial=(isCompetition()?LumiCompetitionEngine:LumiEngineV2).Game.fromState(game.exportState()),result=computePlayAction(()=>trial.useItem(id,power,position));
     if(result.reason==='time-expired')return;
-    if(!result.valid){audio.play('invalid');toast(id==='trap-tool'?'자물쇠 함정 칸을 눌러 주세요. 도구는 그대로예요.':'이 칸에는 사용할 수 없어요. 아이템은 그대로예요.');return;}
+    if(!result.valid){audio.play('invalid');toast(id==='trap-tool'?'자물쇠가 있는 칸을 누르세요.':'이 칸에는 쓸 수 없어요.');return;}
     const before=game.collected.slice();
     if(rankRun?.gameplay==='campaign-v2'){
       const {itemLevels,items}=campaignLoadout();
@@ -818,7 +865,10 @@
   function hasCampaignProgress(){
     if(!storedSession)return false;
     const saved=storedSession,time=profile.playTimes?.campaign;
-    if(LumiCompetitionEngine.isState(saved.game))return !initialCampaignState(saved.game,saved.level);
+    if(LumiCompetitionEngine.isState(saved.game)){
+      const time=profile.playTimes?.competition;
+      return (time?.key==='competition:'+saved.level&&time.elapsedMs>0)||!initialCampaignState(saved.game,saved.level);
+    }
     if(saved.shuffles!==2||saved.blasts!==2)return true;
     if(time?.key===saved.cultivationRunId&&time.elapsedMs>0)return true;
     if(playClockContext?.mode==='campaign'&&playClockContext.key===saved.cultivationRunId&&playClock.snapshot().elapsedMs>0)return true;
@@ -826,21 +876,21 @@
   }
   function untouchedCampaign(){
     if((!isV2Game()&&!isCompetition())||mode!=='campaign'||gameEnded()||shuffles!==2||blasts!==2)return false;
-    const savedTime=profile.playTimes?.campaign;
+    const savedTime=profile.playTimes?.[isCompetition()?'competition':'campaign'];
     if(savedTime?.key===cultivationRunId&&savedTime.elapsedMs>0)return false;
-    if(playClockContext?.mode==='campaign'&&playClockContext.key===cultivationRunId&&playClock.snapshot().elapsedMs>0)return false;
+    if(playClockContext?.mode===(isCompetition()?'competition':'campaign')&&playClockContext.key===cultivationRunId&&playClock.snapshot().elapsedMs>0)return false;
     try{return initialCampaignState(game.exportState(),level);}catch(_){return false;}
   }
   async function prepareCampaignRanking({fresh=false}={}){
     if(rankRun||mode!=='campaign'||!isCompetition()||gameEnded())return false;
-    if(!fresh&&(level>LumiCompetitionLevels.INTRO_LEVELS&&game.layoutRevision!==LumiCompetitionLevels.CONTENT_REVISION||!untouchedCampaign())){
-      rankStartIssue={code:'LOCAL_CONTINUATION',message:'진행 중이던 판은 기기 기록으로 이어가요. 다음 새 판부터 주간·월간 랭킹에 참여해요.'};
+    if(!ranking.getIdentity())return false;
+    if(!fresh&&(game.layoutRevision!==LumiCompetitionLevels.CONTENT_REVISION||!untouchedCampaign())){
+      rankStartIssue={code:'LOCAL_CONTINUATION',message:'다음 판부터 순위에 참여해요.'};
       return false;
     }
-    if(!ranking.getIdentity())return false;
     const requestedEpoch=epoch,wasBusy=busy,previousGame=game;
     busy=true;pausePlayClock();controls();$('board-wrap').classList.add('board-loading');
-    if(screen!=='play'){renderHome();homeMessage('랭킹에 연결하고 있어요…');}
+    if(screen!=='play'){renderHome();homeMessage('순위 연결 중…');}
     try{
       const run=await ranking.startRun(level,{gameplay:'competition-v1'});
       if(sessionInterrupted||epoch!==requestedEpoch)return false;
@@ -853,7 +903,7 @@
       if(!sessionInterrupted&&epoch===requestedEpoch){
         game=previousGame;rankRun=null;
         rankStartIssue={code:error.code||'RANKING_UNAVAILABLE',message:['RULESET_CHANGED','PREVIOUS_RUN_PENDING'].includes(error.code)?error.message:
-          error.code==='STAGE_LOCKED'?'온라인 순위는 앞 단계부터 검증해야 해요. 이번 판은 기기 기록으로 저장돼요.':error.code==='QUEUE_FULL'?error.message:'랭킹에 연결하지 못했어요. 이번 판은 기기 기록으로 저장돼요.'};
+          error.code==='STAGE_LOCKED'?'이전 단계까지 완료해야 순위에 오를 수 있어요.':error.code==='QUEUE_FULL'?error.message:'연결이 끊겨 이번 판은 순위에 반영되지 않아요.'};
         if(error.code==='PREVIOUS_RUN_PENDING')pendingModal={type:'ranking-pending',data:{}};
       }
       return false;
@@ -889,8 +939,9 @@
     document.body.dataset.gameplay=isCompetition()?'competition-v1':'legacy';
     cultivationRunId=legacy?restore.cultivationRunId||'campaign:'+level+':'+game.seed:'competition:'+level;
     if(!silent&&!legacy){await prepareCampaignRanking({fresh:!restore});if(sessionInterrupted||loadingEpoch!==epoch)return;}
-    beginPlayClock(cultivationRunId);journeyRun=legacy?LumiJourney.createRun(level,restore.journey):null;
+    beginPlayClock(cultivationRunId,definition,Boolean(restore));journeyRun=legacy?LumiJourney.createRun(level,restore.journey):null;
     view.setChapter?.(1,false,false);
+    $('play-avatar').innerHTML=art(profile.selectedBuddy||0,'happy');
     $('stage-title').textContent=level+'단계';
     $('stage-title').dataset.stageSummary=level+'단계 · '+(definition.difficultyLabel||'퍼즐');
     $('stage-title').setAttribute('aria-label',level+'단계');
@@ -903,9 +954,9 @@
     $('board-wrap').classList.remove('board-loading');await view.render(game.snapshot(),'entry');
     if(loadingEpoch!==epoch)return;busy=false;controls();
     if(silent)return;
-    if(rankStartIssue)toast(rankStartIssue.message,4500);
-    else if(legacy)toast('이전 저장판의 규칙으로 이어가요. 새 게임은 경쟁 규칙으로 시작해요.',4000);
-    else if(restore)toast('저장한 판을 이어갑니다.');
+    if(rankStartIssue&&!['LOCAL_CONTINUATION','STAGE_LOCKED'].includes(rankStartIssue.code))toast(rankStartIssue.message,4500);
+    else if(legacy)toast('이 판은 이전 규칙으로 진행해요.',4000);
+    
     if(pendingModal){const next=pendingModal;pendingModal=null;showModal(next.type,next.data);}
   }
 
@@ -917,6 +968,7 @@
   function closeModal({keepPlay=false}={}) {
     if(sessionInterrupted||recoveryBusy||backupBusy||profileBusy)return;
     $('modal-close').hidden=false;$('modal-close').disabled=false;
+    if(modalType==='cult-profile'&&!hasNickname()){$('cult-nickname')?.focus();return;}
     const closedType=modalType;
     $('modal-backdrop').hidden=true;modalType=null;
     if(closedType==='ranking')$('modal-content').replaceChildren();
@@ -984,10 +1036,11 @@
     }
     else if(['home','duels','ranking','garden','cultivation'].includes(action))setScreen(action==='cultivation'?'garden':action);
     else if(action==='profile')showModal('cult-profile');
+    else if(action==='preview')showModal('level',{id:storedSession?.level||Math.min(TOTAL,competition.unlocked),fromHome:true});
     else if(['map','album'].includes(action))showModal(action);
   }
   function openOnline(entry='friend'){
-    if(sessionInterrupted||busy||backupBusy||recoveryBusy)return;
+    if(screen==='online'||sessionInterrupted||busy||backupBusy||recoveryBusy)return;
     if(!ranking.getIdentity()){showModal('cult-profile');return;}
     onlineReturnScreen=screen==='ranking'?'ranking':screen==='duels'?'duels':'home';
     if(modalType)closeModal();
@@ -995,19 +1048,19 @@
     onlineController.open(entry);
   }
   function competitionModal(){
-    modalHeader('','컴퓨터와 대결','excited',null);
+    modalHeader('','컴퓨터와 연습','excited',null);
     $('modal').classList.add('cult-modal','duel-lobby');
     const saved=profile.duel&&LumiDuel.normalize(profile.duel),active=saved&&saved.playerGame.moves>0&&saved.endedReason!=='time';
-    $('modal-content').innerHTML='<div class="competition-lobby-mark">'+icon('trophy')+'</div><h2>컴퓨터와 1:1 연습</h2><p>같은 보드와 같은 무료 도구로 시작해요.<br>15턴 또는 2분 안에 더 높은 점수를 모으세요.</p><p class="save-note">'+(active?'저장한 대결을 이어갈 수 있어요.':'컴퓨터의 행동과 연출 중에는 시간이 멈춰요.')+'</p>';
-    if(active){modalButton('진행 중인 대결 이어하기',()=>startDuel(true),true);modalButton('새 대결 시작',()=>showModal('duel-restart'));}
+    $('modal-content').innerHTML='<div class="competition-lobby-mark">'+icon('trophy')+'</div><h2>컴퓨터와 1:1 연습</h2><p>같은 판과 아이템으로 시작해요.<br>15턴이나 2분이 지나면 점수가 높은 쪽이 이겨요.</p><p class="save-note">컴퓨터 차례에는 시간이 멈춰요.</p>';
+    if(active){modalButton('대결 이어하기',()=>startDuel(true),true);modalButton('새 대결 시작',()=>showModal('duel-restart'));}
     else modalButton('컴퓨터와 대결하기',()=>startDuel(false),true);
     if(saved&&!active)modalButton('지난 대결 결과 보기',()=>startDuel(true));
   }
   function duelFailure(reason){
     return ({blocked:'잠긴 칸이에요. 함정 해제 도구나 망치로 풀어 주세요.',empty:'이번 대결에서 쓸 아이템을 모두 사용했어요.',
-      'no-trap':'덩굴이나 서리가 있는 칸을 골라 주세요. 가위는 그대로예요.','invalid-target':'보드 안의 칸을 골라 주세요.',
+      'no-trap':'덩굴이나 서리가 있는 칸을 골라 주세요. 아이템은 차감되지 않았어요.','invalid-target':'보드 안의 칸을 골라 주세요.',
       'too-late':'방해가 도착할 턴이 남지 않았어요. 점수를 모아 보세요.','shield-active':'방패가 이미 준비돼 있어요.',
-      'no-space':'상대 보드에 방해를 놓을 빈자리가 없어요.',finished:'대결을 마쳤어요. 결과를 확인해 주세요.'})[reason]||'세 친구가 모이는 이웃한 두 칸을 골라 주세요.';
+      'no-space':'상대 보드에 방해를 놓을 빈자리가 없어요.',finished:'대결을 마쳤어요. 결과를 확인해 주세요.'})[reason]||'같은 색이 3개 이상 이어지도록 두 칸을 바꿔 주세요.';
   }
   const toolName=id=>({'hammer':'망치','trap-tool':'함정 해제','leaf':'십자 제거','drill':'한 줄 제거','prism':'같은 색 제거','bomb':'폭탄','boomerang':'연속 제거','vine':'덩굴','frost':'서리','shield':'방패'})[id]||'도구';
   function duelIcon(id){return LumiDuelView.toolIcon(id);}
@@ -1032,7 +1085,7 @@
     if(actions.dataset.signature!==actionSignature){
       actions.dataset.signature=actionSignature;
       const button=(id,label,shortLabel,tip,action)=>'<button type="button" class="duel-item '+(selectedItem===id?'is-selected':'')+'" data-duel-action="'+action+'" '+(action==='attack'?'data-duel-attack="'+id+'" ':'')+'data-item="'+id+'" '+(locked||!s.player.supplies[id]||id==='shield'&&s.player.shield||['vine','frost'].includes(id)&&s.remainingTurns<=1?'disabled':'')+' title="'+esc(label+' · '+tip)+'" aria-label="'+esc(label)+', '+s.player.supplies[id]+'개, '+esc(tip)+', 1턴 사용" '+(action==='item'?'aria-pressed="'+(selectedItem===id)+'"':'')+'>'+duelIcon(id)+'<strong>'+esc(shortLabel)+'</strong><b class="duel-stock" aria-hidden="true">'+s.player.supplies[id]+'</b></button>';
-      actions.innerHTML='<div class="duel-tools-heading"><strong>'+esc(selectedName?selectedName+' · 칸 선택':'대결 아이템 · 무료')+'</strong><span>'+(selectedItem?'다시 눌러 취소':'하나씩 1턴')+'</span></div><div class="duel-tool-grid">'+button(item.id,toolName(item.id),toolName(item.id),'선택한 한 칸 제거','item')+button('trap-tool','함정 해제','해제','잠긴 한 칸 해제','item')+button('shield','방패','방패','방해 한 번 막기','attack')+button('vine','덩굴 보내기','덩굴','상대 두 칸 잠금','attack')+button('frost','서리 보내기','서리','두 턴 동안 잠금','attack')+'<button type="button" class="duel-item duel-pass" data-duel-action="pass" data-duel-pass '+(locked?'disabled':'')+' title="턴 넘김 · 서리가 녹길 기다려요" aria-label="턴 넘김, 점수 없이 1턴 사용">'+'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 9 7-9 7V5Zm13 0v14"/></svg><strong>턴 넘김</strong></button></div>';
+      actions.innerHTML='<div class="duel-tools-heading"><strong>'+esc(selectedName?selectedName+' · 칸 선택':'대결 아이템')+'</strong><span>'+(selectedItem?'다시 눌러 취소':'한 번에 1턴')+'</span></div><div class="duel-tool-grid">'+button(item.id,toolName(item.id),toolName(item.id),'한 칸 제거','item')+button('trap-tool','함정 해제','해제','잠긴 한 칸 해제','item')+button('shield','방패','방패','방해 한 번 막기','attack')+button('vine','덩굴 보내기','덩굴','상대 두 칸 잠금','attack')+button('frost','서리 보내기','서리','두 턴 동안 잠금','attack')+'<button type="button" class="duel-item duel-pass" data-duel-action="pass" data-duel-pass '+(locked?'disabled':'')+' title="턴 넘기기 · 서리가 녹길 기다려요" aria-label="턴 넘기기, 점수 없이 1턴 사용">'+'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 9 7-9 7V5Zm13 0v14"/></svg><strong>턴 넘기기</strong></button></div>';
     }
   }
   function canActInDuel(){return mode==='duel'&&duel&&!duel.finished&&!sessionInterrupted&&!busy&&!modalType&&screen==='play'&&sessionGuard.canWrite()&&hasTimeToAct();}
@@ -1074,7 +1127,7 @@
     document.body.dataset.v2Mode=mode;document.body.dataset.gameplay='duel';rankRun=null;rankSubmission=null;rankStartIssue=null;journeyRun=null;cultivationRunId=null;shuffles=0;blasts=0;maxCombo=game.combo;
     goalsSignature='';shownScore=0;scoreTarget=-1;companionSignature='';resultDetails={duel:duel.snapshot().result,persisted:true};lastLowWarning=-1;
     $('stage-title').textContent='컴퓨터 연습';$('stage-title').dataset.stageSummary='COMPUTER MATCH · 15 TURNS';$('stage-title').setAttribute('aria-label','컴퓨터와 15턴 대결');
-    $('stage-subtitle').textContent='교환도 아이템도 한 턴. 이번엔 어떤 작전일까요?';$('chapter-number').textContent='COMPUTER MATCH';$('difficulty-badge').textContent='연습';$('difficulty-badge').dataset.difficulty='normal';
+    $('stage-subtitle').textContent='교환과 아이템은 한 번에 1턴씩 써요.';$('chapter-number').textContent='COMPUTER MATCH';$('difficulty-badge').textContent='연습';$('difficulty-badge').dataset.difficulty='normal';
     updateRankStatus();hud(activeSnapshot(),true);controls();setHint();rememberSession();
     const startEpoch=epoch;await view.render(activeSnapshot(),'entry');if(startEpoch!==epoch)return;
     busy=false;controls();view.measure();LumiMobile.fit?.();
@@ -1089,9 +1142,9 @@
     if(!duel?.finished){competitionModal();return;}
     const s=duel.snapshot(),r=s.result,won=r.outcome==='win';
     modalHeader('컴퓨터 연습 · 결과',won?'승리!':r.outcome==='draw'?'무승부':'패배','idle',null);$('modal').classList.add('duel-result','result-modal');
-    $('modal-content').innerHTML='<div class="duel-result-scores"><div><small>나</small><strong>'+fmt(r.playerScore)+'</strong></div><span>VS</span><div><small>컴퓨터</small><strong>'+fmt(r.opponentScore)+'</strong></div></div><p class="duel-result-gap">'+(s.endedReason==='time'?'시간 종료 · ':'')+(r.outcome==='draw'?'같은 점수로 마쳤어요.':fmt(Math.abs(r.playerScore-r.opponentScore))+'점 차이')+'</p><p id="duel-save-status" role="status">'+(resultDetails.persisted===false?'대결 기록을 아직 저장하지 못했어요.':'대결 기록을 이 기기에 저장했어요.')+'</p>';
+    $('modal-content').innerHTML='<div class="duel-result-scores"><div><small>나</small><strong>'+fmt(r.playerScore)+'</strong></div><span>VS</span><div><small>컴퓨터</small><strong>'+fmt(r.opponentScore)+'</strong></div></div><p class="duel-result-gap">'+(s.endedReason==='time'?'시간 종료 · ':'')+(r.outcome==='draw'?'동점':fmt(Math.abs(r.playerScore-r.opponentScore))+'점 차이')+'</p><p id="duel-save-status" role="status">'+(resultDetails.persisted===false?'대결 기록을 아직 저장하지 못했어요.':'')+'</p>';
     modalButton('한 판 더',()=>startDuel(false),true);modalButton('홈으로 돌아가기',goHome);modalButton('대결 방법 보기',()=>showModal('duel-rules'));
-    if(resultDetails.persisted===false)modalButton('대결 기록 다시 저장',()=>{resultDetails.persisted=rememberSession();$('duel-save-status').textContent=resultDetails.persisted?'대결 기록을 저장했어요.':'아직 저장하지 못했어요.';});
+    if(resultDetails.persisted===false)modalButton('다시 저장',()=>{resultDetails.persisted=rememberSession();$('duel-save-status').textContent=resultDetails.persisted?'':'아직 저장하지 못했어요.';});
   }
   function openGarden(id) { if(storageNotice)return;detachPlayClock();closeModal();setScreen('play',false);startGarden(id).then(()=>{if(!modalType&&screen==='play')view.focusAt({r:0,c:0});}); }
   async function resumeCampaign(){
@@ -1104,7 +1157,7 @@
       if(sessionInterrupted)return;
       if(changed){beginPlayClock(cultivationRunId);rememberSession();}
       setScreen('play');
-      if(rankStartIssue)toast(rankStartIssue.message,4500);
+      if(rankStartIssue&&!['LOCAL_CONTINUATION','STAGE_LOCKED'].includes(rankStartIssue.code))toast(rankStartIssue.message,4500);
       if(pendingModal){const next=pendingModal;pendingModal=null;showModal(next.type,next.data);}
       return;
     }
@@ -1142,14 +1195,14 @@
     modalHeader('DAILY SUNPATCH · '+day.slice(5),r?.newBest?'새로운 최고 기록!':'도전을 마쳤어요','excited',null);
     $('modal').classList.add('result-modal','daily-modal');
     $('modal-content').innerHTML=dailyMedals(LumiFun.medal(game.score))+'<div class="result-score">'+fmt(game.score)+'</div><span class="result-caption">'+label+'에 시작한 15턴의 기록</span>'+
-      '<div class="daily-stat"><div><small>'+label+' 최고</small><strong id="daily-record-best" data-day="'+day+'">'+fmt(r?.best??record.entry.best)+'</strong></div><div><small>최고 연쇄</small><strong>×'+maxCombo+'</strong></div><div><small>'+label+' 남은 도전</small><strong id="daily-record-attempts" data-day="'+day+'">'+record.remaining+' / 3</strong></div></div>'+
+      '<div class="daily-stat"><div><small>'+label+' 최고</small><strong id="daily-record-best" data-day="'+day+'">'+fmt(r?.best??record.entry.best)+'</strong></div><div><small>최대 콤보</small><strong>×'+maxCombo+'</strong></div><div><small>'+label+' 남은 도전</small><strong id="daily-record-attempts" data-day="'+day+'">'+record.remaining+' / 3</strong></div></div>'+
       (otherDay?'<p class="daily-date-note" id="daily-today-attempts" data-day="'+info.day+'">오늘의 새 퍼즐 · '+info.remaining+'회 도전할 수 있어요.</p>':'')+
       (r?.first?'<p class="daily-award">'+icon('check')+label+'의 완주 도장 획득!</p>':'')+
       (r?.newBest&&r.previous>0?'<p class="daily-improvement">이전 최고보다 '+fmt(r.score-r.previous)+'점 더 모았어요.</p>':'')+
-      '<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기록 저장 실패 · 다시 저장하세요.':'기기 도전 기록 저장 완료')+'</p><p class="save-note">메인게임의 별·캐릭터 성장과 분리된 기록이에요.</p>';
+      '<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기록 저장 실패 · 다시 저장하세요.':'')+'</p><p class="save-note">메인게임의 별·캐릭터 성장과 분리된 기록이에요.</p>';
     if(info.remaining)modalButton(otherDay?'오늘의 새 도전':'한 번 더 도전',openDaily,true);
     else modalButton('햇살밭으로 돌아가기',goHome,true);
-    if(resultDetails.persisted===false)modalButton('기록 다시 저장',()=>{$('v2-result-save').textContent=persist()?'기기 도전 기록 저장 완료':'아직 저장하지 못했어요.';});
+    if(resultDetails.persisted===false)modalButton('기록 다시 저장',()=>{$('v2-result-save').textContent=persist()?'':'아직 저장하지 못했어요.';});
     modalButton('도전 기록 보기',()=>showModal('daily-info'));
     if(info.remaining)modalButton('홈으로 돌아가기',goHome);
   }
@@ -1169,43 +1222,63 @@
     selectedItem=null;
     if(modalType)closeModal();rememberSession();setScreen('home');
   }
+  const nickname=()=>String(ranking.getIdentity()?.nickname||competition.nickname||'').trim();
+  const hasNickname=()=>Array.from(nickname()).length>=2;
+  function syncNickname(){
+    const name=nickname();
+    $('play-name').textContent=name;
+    $('play-player').hidden=!name||!isCompetition();
+    if(ranking.getIdentity()?.nickname&&name!==competition.nickname){competition.nickname=name;competition.onboarded=true;persist();}
+  }
   function profileModal(){
-    modalHeader('','닉네임','idle',null);$('modal').classList.add('nickname-modal');
-    const name=ranking.getIdentity()?.nickname||ranking.getPendingRegistration()?.nickname||competition.nickname||'';
-    $('modal-content').innerHTML='<p>게임과 순위에서 사용할 이름을 정해 주세요.</p><form id="competition-profile-form" novalidate><label for="cult-nickname">닉네임 · 2~16자</label><input id="cult-nickname" name="nickname" autocomplete="off" spellcheck="false" value="'+esc(name)+'" placeholder="닉네임을 입력하세요" aria-describedby="profile-status"><p id="profile-status" role="status"></p><button type="submit" data-cult-action="finish-profile" class="primary-button">'+(ranking.getIdentity()?'저장하기':'온라인 기록 연결')+'</button></form><p class="save-note">닉네임과 진행은 이 기기에 저장돼요. 온라인 순위에는 서버에서 검증한 기록만 반영돼요.</p>';
+    $('modal-close').hidden=!hasNickname();
+    modalHeader('',ranking.getIdentity()?'닉네임 변경':'닉네임 설정','idle',null);$('modal').classList.add('nickname-modal');
+    const name=nickname()||ranking.getPendingRegistration()?.nickname||'';
+    $('modal-content').innerHTML='<form id="competition-profile-form" novalidate><label class="vp-name-limit" for="cult-nickname">닉네임은 2~16자까지 입력할 수 있어요.</label><input id="cult-nickname" name="nickname" autocomplete="off" spellcheck="false" value="'+esc(name)+'" placeholder="2~16자 입력" aria-label="닉네임 (2~16자)" aria-describedby="profile-status"><p id="profile-status" role="status"></p><button type="submit" data-cult-action="finish-profile" class="primary-button">'+(ranking.getIdentity()?'저장':'닉네임 등록')+'</button></form><p class="save-note">순위와 대결에 표시되는 이름이에요.</p>';
     $('competition-profile-form').addEventListener('submit',event=>{event.preventDefault();finishProfile(false);});
     $('cult-nickname').addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.isComposing||event.keyCode===229))event.preventDefault();});
     $('cult-nickname').addEventListener('focus',fitProfileControls);
-    if(!ranking.getIdentity())modalButton('기기 기록으로 시작',()=>finishProfile(true));
-    else modalButton('닫기',closeModal);
+    if(!ranking.getIdentity())modalButton('오프라인으로 시작',()=>finishProfile(true));
   }
   function fitProfileControls(){
     requestAnimationFrame(()=>{
-      if(modalType!=='cult-profile'||document.activeElement!==$('cult-nickname'))return;
-      const modal=$('modal'),input=$('cult-nickname'),submit=$('competition-profile-form')?.querySelector('[type="submit"]');
-      if(!modal||!input||!submit)return;
-      const frame=modal.getBoundingClientRect(),field=input.getBoundingClientRect(),button=submit.getBoundingClientRect();
-      const below=button.bottom-frame.bottom+16,room=field.top-frame.top-16;
-      if(below>0&&room>0)modal.scrollTop+=Math.min(below,room);
+      const modal=$('modal'),input=document.activeElement;
+      if(!modalType||!modal.contains(input)||!input.matches('input,select,textarea')||!input.getClientRects().length)return;
+      const frame=modal.getBoundingClientRect(),viewport=window.visualViewport;
+      const top=Math.max(frame.top,viewport?.offsetTop||0)+12;
+      const bottom=Math.min(frame.bottom,(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight))-12;
+      const field=input.getBoundingClientRect();
+      if(field.bottom>bottom)modal.scrollTop+=field.bottom-bottom;
+      else if(field.top<top)modal.scrollTop-=top-field.top;
+      if(modalType==='cult-profile'&&input===$('cult-nickname')){
+        const submit=$('competition-profile-form')?.querySelector('[type="submit"]');
+        if(!submit)return;
+        const placed=input.getBoundingClientRect(),button=submit.getBoundingClientRect();
+        const below=button.bottom-bottom,room=placed.top-top;
+        if(below>0&&room>0)modal.scrollTop+=Math.min(below,room);
+      }
     });
   }
+  $('modal').addEventListener('focusin',fitProfileControls);
+  window.addEventListener('resize',fitProfileControls,{passive:true});
   window.visualViewport?.addEventListener('resize',fitProfileControls,{passive:true});
+  window.visualViewport?.addEventListener('scroll',fitProfileControls,{passive:true});
   async function finishProfile(localOnly){
     if(profileBusy||sessionInterrupted)return;
     const input=$('cult-nickname'),status=$('profile-status');if(!input||!status)return;
     const name=input.value.normalize('NFKC').trim().replace(/ +/g,' '),length=Array.from(name).length;
     if(length<2||length>16||!/^[\p{L}\p{N}][\p{L}\p{N} _.-]*[\p{L}\p{N}]$/u.test(name)){
-      status.textContent='글자·숫자로 시작하고 끝나는 닉네임을 2~16자로 입력해 주세요.';input.setAttribute('aria-invalid','true');input.focus();return;
+      status.textContent='닉네임은 2~16자예요. 처음과 끝은 글자나 숫자로 입력해 주세요.';input.setAttribute('aria-invalid','true');input.focus();return;
     }
     profileBusy=true;input.removeAttribute('aria-invalid');
     const buttons=[...$('modal').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);input.readOnly=true;
-    status.textContent=localOnly?'기기에 저장 중…':'닉네임을 연결 중…';
+    status.textContent=localOnly?'저장 중…':'닉네임 확인 중…';
     try{
       if(!localOnly){if(ranking.getIdentity())await ranking.setNickname(name);else await ranking.register(name);}
       competition.nickname=ranking.getIdentity()?.nickname||name;competition.onboarded=true;
       if(!persist())throw Error('기기에 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요.');
       profileBusy=false;closeModal();renderHome();updateRankStatus();
-    }catch(error){status.textContent=error.code==='NICKNAME_TAKEN'?'이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.':error.message||'연결하지 못했어요. 다시 시도하거나 기기 기록으로 시작할 수 있어요.';}
+    }catch(error){status.textContent=error.code==='NICKNAME_TAKEN'?'이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.':error.message||'연결할 수 없어요. 다시 시도해 주세요.';}
     finally{profileBusy=false;input.readOnly=false;buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});if(input.isConnected&&modalType==='cult-profile')input.focus({preventScroll:true});}
   }
   function modalHeader(eyebrow,title,mood='idle',type=null) {
@@ -1219,16 +1292,17 @@
     const wasOpen=Boolean(modalType);
     if(!wasOpen)returnFocus=document.activeElement;
     clearHints();dismissSpecialCoach();modalType=type;view.select(null);blastMode=false;selectedItem=null;controls();
-    $('modal').className='modal';$('modal-content').replaceChildren();$('modal-actions').replaceChildren();$('modal-close').hidden=false;$('modal-close').disabled=false;
+    if($('play-hint').dataset?.targeting!==undefined)setHint();
+    $('modal').className='modal';$('modal').dataset.sheet=type;$('modal-content').replaceChildren();$('modal-actions').replaceChildren();$('modal-close').hidden=false;$('modal-close').disabled=false;
     $('modal-art').style.display='';$('modal-art').innerHTML='';
     if(type==='cult-profile')profileModal();
     else if(type==='competition')competitionModal();
     else if(type==='duel-rules')duelRulesModal();
     else if(type==='duel-result')duelResultModal();
     else if(type==='duel-restart'){
-      modalHeader('NEW COMPUTER MATCH','새 대결을 시작할까요?','wink',null);
-      $('modal-content').innerHTML='<p>진행 중인 컴퓨터 대결을 마치고 새 보드와 15턴으로 시작해요. 메인게임 진행은 유지돼요.</p>';
-      modalButton('새 대결 시작',()=>startDuel(false),true);modalButton('진행 중인 대결 이어하기',()=>startDuel(true));
+      modalHeader('','새 대결을 시작할까요?','wink',null);
+      $('modal-content').innerHTML='<p>진행 중인 대결이 끝나고 15턴으로 다시 시작해요.</p>';
+      modalButton('새 대결 시작',()=>startDuel(false),true);modalButton('대결 이어하기',()=>startDuel(true));
     }
     else if(type==='daily-info')dailyInfoModal();
     else if(type==='daily-result')dailyResultModal();
@@ -1237,31 +1311,31 @@
     else if(type==='score-info') scoreInfoModal();
     else if(type==='pause') {
       $('modal').classList.add('pause-modal');
-      modalHeader('','잠깐 쉬기','sleep',null);
-      $('modal-content').innerHTML='<p class="pause-summary">'+(mode==='duel'?'컴퓨터 대결 · '+duel.snapshot().remainingTurns+'턴 남음':mode==='daily'?'오늘의 도전 · '+game.moves+'턴 남음':level+'단계 · '+game.moves+'회 남음')+'</p><p class="save-note">'+(storageNotice?'기록이 아직 저장되지 않았어요. 저장 공간을 확인해 주세요.':'진행 중인 판은 이 기기에 저장돼요.')+'</p>';
-      modalButton('이어서 놀기',closeModal,true);
+      modalHeader('','일시 정지','sleep',null);
+      $('modal-content').innerHTML='<p class="pause-summary">'+(mode==='duel'?'컴퓨터 대결 · '+duel.snapshot().remainingTurns+'턴 남음':mode==='daily'?'오늘의 도전 · '+game.moves+'턴 남음':level+'단계 · '+LumiPlayStatus.formatDuration(timeStatus().remainingMs,{countdown:true})+' · 교환 '+game.moves+'회 남음')+'</p>'+(storageNotice?'<p class="save-note" role="alert">저장하지 못했어요. 저장 공간을 확인해 주세요.</p>':'');
+      modalButton('이어서 하기',closeModal,true);
       modalButton('홈으로 돌아가기',goHome);
       modalButton('소리·진동 설정',()=>showModal('settings'));
-      modalButton('놀이 방법',()=>showModal(mode==='duel'?'duel-rules':'help'));
+      modalButton('게임 방법',()=>showModal(mode==='duel'?'duel-rules':'help'));
       if(mode==='campaign'){
         modalButton('점수 안내',()=>showModal('score-info'));
               }
-      if(mode==='campaign')modalButton('이 단계 새로 시작',()=>showModal('restart'));
+      if(mode==='campaign')modalButton('다시 시작',()=>showModal('restart'));
       else if(mode==='duel')modalButton('새 대결 시작',()=>showModal('duel-restart'));
       else modalButton('오늘의 도전 규칙',()=>showModal('daily-info'));
       audio.suspend(true);
     }
     else if(type==='restart') {
-      modalHeader('A FRESH LITTLE START','새롭게 만나볼까요?','wink');
-      $('modal-content').innerHTML='<p>현재 판의 미션과 횟수가 초기화돼요.<br>완료한 단계와 최고 기록은 유지돼요.</p>';
-      modalButton('새로 시작하기',()=>openGarden(level),true);modalButton('계속 놀기',closeModal);
+      modalHeader('','처음부터 다시 할까요?','wink');
+      $('modal-content').innerHTML='<p>이번 판의 진행 상황이 초기화돼요.<br>완료한 단계와 최고 기록은 유지돼요.</p>';
+      modalButton('다시 시작',()=>openGarden(level),true);modalButton('이어서 하기',closeModal);
     }
     else if(type==='win' || type==='lose') resultModal(type==='win');
     else if(type==='map') mapModal(data.chapter);
     else if(type==='ranking') rankingModal();
     else if(type==='ranking-recovery') rankingRecoveryModal();
     else if(type==='ranking-pending') rankingPendingModal();
-    else if(type==='level') levelModal(data.id);
+    else if(type==='level') levelModal(data.id,data.fromHome===true);
     else if(type==='album') albumModal();
     else if(type==='character') characterModal(data.type);
     else if(type==='storybook') storybookModal();
@@ -1288,38 +1362,49 @@
     });
   }
   function rankingPendingModal(){
-    modalHeader('','기록 전송을 기다리고 있어요','idle',null);
-    $('modal-content').innerHTML='<p>앞 단계의 완료 기록을 먼저 전송해야 다음 단계도 온라인 순위에 반영돼요. 이전 기록과 현재 단계는 기기에 보관했어요.</p><p class="save-note">기기 기록으로 시작하면 이번 판은 온라인 순위에 제출되지 않아요.</p>';
+    modalHeader('','이전 기록 전송 대기 중','idle',null);
+    $('modal-content').innerHTML='<p>이전 단계 기록을 보내야 다음 단계도 순위에 반영돼요.</p><p class="save-note">오프라인으로 시작하면 이번 판은 순위에서 제외돼요.</p>';
     modalButton('다시 연결',()=>openGarden(level),true);
-    modalButton('기기 기록으로 시작',()=>{rankStartIssue={code:'LOCAL_SELECTED',message:'이번 판은 선택한 대로 기기에만 기록해요.'};closeModal({keepPlay:true});updateRankStatus();});
-    modalButton('게임 홈',goHome);
+    modalButton('오프라인으로 시작',()=>{rankStartIssue={code:'LOCAL_SELECTED',message:'이번 판은 순위에서 제외돼요.'};closeModal({keepPlay:true});updateRankStatus();});
+    modalButton('홈으로 돌아가기',goHome);
   }
   function updateRankStatus() {
+    syncNickname();
     if(mode==='duel'){$('rank-mode').textContent='컴퓨터 대결';$('rank-mode').classList.remove('connected');$('rank-mode').setAttribute('aria-label','컴퓨터와 겨루는 턴제 대결, 규칙 보기');return;}
     if(mode==='daily'){$('rank-mode').textContent='일일 도전';$('rank-mode').classList.remove('connected');$('rank-mode').setAttribute('aria-label','기기 내 일일 도전 기록 보기');return;}
     const active=Boolean(rankRun);
     const recovery=ranking.getRecoveryState();
-    $('rank-mode').textContent=recovery.required?'계정 확인 필요':active?(['campaign-v2','competition-v1'].includes(rankRun.gameplay)?'랭킹 연결':'이전 온라인 판'):rankStartIssue?.code==='RULESET_CHANGED'?'업데이트 필요':ranking.pendingCount?'제출 대기 '+ranking.pendingCount:'기기 기록';
+    $('rank-mode').textContent=recovery.required?'계정 확인 필요':active?(['campaign-v2','competition-v1'].includes(rankRun.gameplay)?'순위':'이전 온라인 판'):rankStartIssue?.code==='RULESET_CHANGED'?'업데이트 필요':ranking.pendingCount?'전송 대기 '+ranking.pendingCount:'오프라인';
+    if(!recovery.required&&!ranking.pendingCount&&rankStartIssue?.code!=='RULESET_CHANGED'){
+      $('rank-mode').innerHTML=icon('trophy');
+      $('rank-mode').setAttribute('title','순위 보기');
+    }
     $('rank-mode').classList.toggle('connected',active);
-    $('rank-mode').setAttribute('aria-label',active?(['campaign-v2','competition-v1'].includes(rankRun.gameplay)?'주간·월간 랭킹 연결, 완료하면 서버에서 기록을 검증해요':'이전 온라인 판 이어하기, 완료하면 서버에서 기록을 검증해요'):rankStartIssue?.message||'랭킹 상태와 기록 보기');
+    $('rank-mode').setAttribute('aria-label',active?(['campaign-v2','competition-v1'].includes(rankRun.gameplay)?'주간·월간 순위 보기':'이전 게임 순위 보기'):rankStartIssue?.message||'내 순위 보기');
+    if($('rank-mode').querySelector('svg'))$('rank-mode').setAttribute('aria-label','순위 보기');
     $('header-ranking').classList.toggle('has-pending',ranking.pendingCount>0);
   }
   function updateResultRanking() {
-    const panel=$('result-ranking');if(!panel)return;
-    panel.hidden=false;if(panel.hidden){panel.replaceChildren();return;}
-    if(rankSubmission?.status==='verified') {
-      const r=rankSubmission.result;
-      panel.innerHTML=icon('trophy')+'<div><strong>검증된 기록이 등록됐어요</strong><small>'+(['campaign-v2','competition-v1'].includes(r.gameplay)?'메인게임':'이전 온라인 기록')+' 주간 '+(r.weeklyCampaignRank?fmt(r.weeklyCampaignRank)+'위':'집계 중')+(r.monthlyCampaignRank?' · 월간 '+fmt(r.monthlyCampaignRank)+'위':'')+'</small></div>';
-      panel.dataset.state='verified';
-    } else if(rankSubmission?.status==='sending') {
-      panel.innerHTML='<span class="mini-spinner"></span><div><strong>기록을 확인하고 있어요</strong><small>완료되면 랭킹에 반영돼요.</small></div>';
-    } else if(rankSubmission?.status==='queued') {
-      panel.innerHTML=icon('trophy')+'<div><strong>연결되면 기록을 제출해요</strong><small>이 기기에 제출할 기록을 보관했어요.</small></div>';
-    } else if(rankSubmission?.status==='error') {
-      panel.innerHTML=icon('help')+'<div><strong>이번 기록을 등록하지 못했어요</strong><small>'+esc(rankSubmission.error?.message||'게임 기록은 이 기기에 남아 있어요.')+'</small></div>';
-    } else {
-      panel.innerHTML=icon('flower')+'<div><strong>이 기기에 저장한 점수 기록</strong><small>'+(rankRun?'이 판을 완성하면 주간·월간 랭킹에 기록을 제출해요.':'온라인 연결 없이 완료한 판은 기기 기록으로 남아요.')+'</small></div>';
+    const panel=$('result-ranking');
+    if(!panel)return;
+    const state=rankSubmission?.status||'local';
+    panel.dataset.state=state;
+    panel.setAttribute('role','status');
+    let content='';
+    if(state==='verified'){
+      const r=rankSubmission.result,ranks=[];
+      if(r?.weeklyCampaignRank)ranks.push('주간 '+fmt(r.weeklyCampaignRank)+'위');
+      if(r?.monthlyCampaignRank)ranks.push('월간 '+fmt(r.monthlyCampaignRank)+'위');
+      if(ranks.length)content=icon('trophy')+'<strong>'+ranks.join(' · ')+'</strong>';
+    }else if(state==='sending'){
+      content='<span class="mini-spinner"></span><strong>순위 확인 중…</strong>';
+    }else if(state==='queued'){
+      content=icon('trophy')+'<strong>연결되면 순위에 반영해요.</strong>';
+    }else if(state==='error'){
+      content=icon('help')+'<div><strong>순위에 반영하지 못했어요.</strong>'+(rankSubmission.error?.message?'<small>'+esc(rankSubmission.error.message)+'</small>':'')+'</div>';
     }
+    panel.innerHTML=content;
+    panel.hidden=!content;
   }
   async function retryRankings() {
     if(sessionInterrupted||!ranking.pendingCount||rankRetry)return;
@@ -1333,7 +1418,7 @@
         for(const result of reply.submitted)syncRewards(result);
         const current=reply.submitted.find(result=>result.runId===rankRun?.runId);
         if(current){rankSubmission={status:'verified',result:current};updateResultRanking();updateFriendshipResult();}
-        toast('보관한 기록 '+reply.submitted.length+'개를 랭킹에 반영했어요');
+        
         if(rankingVisible())loadRanking(rankRequest);
       }
     } catch(_) {} finally {rankRetry=null;}
@@ -1341,13 +1426,17 @@
   function rankRow(entry,own=false){
     if(!entry)return '';
     const current=rankGameplay==='competition-v1';
-    return '<li class="rank-row '+(own||entry.isYou?'is-you':'')+'"><span class="rank-position">'+entry.rank+'</span><span class="rank-person"><strong>'+esc(entry.nickname)+(entry.isYou?'<i>나</i>':'')+'</strong><small>'+(rankScope==='campaign'?(current?'최고 '+entry.highestLevel+'단계':entry.completedStages+'단계 완료'):'검증된 최고 기록')+'</small></span><strong class="rank-points">'+fmt(entry.score)+'<small>점</small></strong></li>';
+    return '<li class="rank-row '+(own||entry.isYou?'is-you':'')+'"><span class="rank-position">'+entry.rank+'</span><span class="rank-person"><strong>'+esc(entry.nickname)+(entry.isYou?'<i>나</i>':'')+'</strong><small>'+(rankScope==='campaign'?(current?'최고 '+entry.highestLevel+'단계':entry.completedStages+'단계 완료'):'최고 점수')+'</small></span><strong class="rank-points">'+fmt(entry.score)+'<small>점</small></strong></li>';
   }
   function renderCompetition(result){
     const own=result.own,rival=result.rival,card=$('ranking-competition'),current=rankGameplay==='competition-v1';
     card.dataset.state=own?(rival?'chasing':'leader'):'unranked';
-    const next=own?.rank===1?'현재 1위예요.':rival?(current&&rankScope==='campaign'&&rival.highestLevel!==own?.highestLevel?'다음 순위 · '+rival.highestLevel+'단계':'다음 순위까지 '+fmt(result.pointsToOvertake||0)+'점'):own?result.totalPlayers+'명 중 '+own.rank+'위':'한 단계를 완료하면 순위에 참여해요.';
-    card.innerHTML='<div class="competition-top"><span>내 순위</span><b>'+(own?fmt(own.rank)+'<small>위</small>':'—')+'</b></div><div class="competition-score"><span>'+({week:'이번 주',month:'이번 달',all:'전체'}[rankPeriod])+' '+(current&&rankScope==='campaign'?'최고 '+(own?.highestLevel||0)+'단계':rankScope==='stage'?'최고 점수':'합산 점수')+'</span><strong>'+fmt(own?.score||0)+'<small>점</small></strong></div><p class="competition-rival">'+next+'</p>';
+    const next=!own?(rankGameplay==='competition-v1'?(rankScope==='stage'?rankStage+'단계를 완료하면 순위에 올라요.':'한 단계를 완료하면 순위에 올라요.'):'이 기간에 등록한 기록이 없어요.'):
+      own.rank===1||!rival?'':rival.rank===own.rank?'동점 상대를 앞서려면 '+fmt(result.pointsToOvertake||0)+'점 더':
+      current&&rankScope==='campaign'&&rival.highestLevel!==own.highestLevel?'다음 순위 · '+rival.highestLevel+'단계':'다음 순위까지 '+fmt(result.pointsToOvertake||0)+'점';
+    const score=own?'<div class="competition-score"><span>'+(current&&rankScope==='campaign'?'최고 '+own.highestLevel+'단계':rankScope==='stage'?'최고 점수':'합산 점수')+'</span><strong>'+fmt(own.score)+'<small>점</small></strong></div>':'';
+    const place=own?.rank===1?'<div class="competition-top is-first"><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><p class="competition-rival">현재 1위예요.</p></div>':'<div class="competition-top"><span>내 순위</span><b>'+(own?fmt(own.rank)+'<small>위</small>':'—')+'</b></div>';
+    card.innerHTML=place+score+(next?'<p class="competition-rival">'+next+'</p>':'');
   }
   function renderWeekly(){const panel=$('weekly-panel');if(panel){panel.hidden=true;panel.replaceChildren();}}
   async function claimWeeklyGift(goalId,weekKey) {
@@ -1366,21 +1455,21 @@
   function rankingModal() {
     const request=++rankRequest;
     const inPage=screen==='ranking'&&!modalType,content=rankingContent();
-    const focused=document.activeElement,focusKey=content.contains(focused)?(focused.dataset.period?'[data-period="'+focused.dataset.period+'"]':focused.dataset.scope?'[data-scope="'+focused.dataset.scope+'"]':focused.id==='ranking-stage'?'#ranking-stage':focused.id==='ranking-gameplay'?'#ranking-gameplay':null):null;
+    const focused=document.activeElement,focusKey=content.contains(focused)?(focused.dataset.period?'[data-period="'+focused.dataset.period+'"]':focused.dataset.scope?'[data-scope="'+focused.dataset.scope+'"]':focused.id==='ranking-stage'?'#ranking-stage':focused.id==='ranking-gameplay'?'#ranking-gameplay':focused.id==='retry-ranking'?'#ranking-results':null):null;
     if(!inPage){$('modal').classList.add('wide','ranking-modal');modalHeader('','순위','happy',null);}
     const identity=ranking.getIdentity();content.dataset.rankingAccount=identity?.id||'';
     if(!identity){rankingJoinModal(request);return;}
     content.innerHTML=
-      '<div class="ranking-kind"><strong>메인게임</strong><button type="button" data-ranking-duels>대결 전적 <span aria-hidden="true">›</span></button></div>'+
+      '<div class="ranking-kind"><strong>단계 순위</strong><button type="button" data-ranking-duels>대결 전적 <span aria-hidden="true">›</span></button></div>'+
       '<div class="rank-segments" role="group" aria-label="랭킹 범위"><button data-scope="campaign" aria-pressed="'+(rankScope==='campaign')+'">'+(rankGameplay==='competition-v1'?'최고 단계':'과거 기록')+'</button><button data-scope="stage" aria-pressed="'+(rankScope==='stage')+'">단계별</button></div>'+
       '<div class="rank-period" role="group" aria-label="랭킹 기간"><button data-period="week" aria-pressed="'+(rankPeriod==='week')+'">이번 주</button><button data-period="month" aria-pressed="'+(rankPeriod==='month')+'">이번 달</button><button data-period="all" aria-pressed="'+(rankPeriod==='all')+'">전체 기간</button></div>'+
       (rankScope==='stage'?'<label class="rank-stage-select"><span>단계 선택</span><input type="number" inputmode="numeric" id="ranking-stage" aria-label="랭킹 단계" min="1" max="'+(rankGameplay==='competition-v1'?TOTAL:50)+'" value="'+rankStage+'"></label>':'')+
-      '<div id="ranking-competition" class="competition-card"><div class="ranking-loading"><span class="mini-spinner"></span>기록을 불러오고 있어요</div></div>'+
+      '<div id="ranking-competition" class="competition-card" hidden></div>'+
       '<section id="weekly-panel" class="weekly-panel" aria-label="주간 목표와 보상"></section>'+
-      '<div class="ranking-section-heading"><strong>검증된 기록</strong><span id="ranking-population">최고 기록 TOP 50</span></div>'+
-      '<div id="ranking-results" class="ranking-results" aria-live="polite"><div class="ranking-loading"><span class="mini-spinner"></span>순위를 불러오는 중</div></div>'+
+      '<div class="ranking-section-heading"><strong>상위 50명</strong><span id="ranking-population"></span></div>'+
+      '<div id="ranking-results" class="ranking-results" tabindex="-1" aria-live="polite"><div class="ranking-loading"><span class="mini-spinner"></span>순위 불러오는 중…</div></div>'+
       '<div id="ranking-own"></div><p class="ranking-reset" id="ranking-reset"></p><p class="ranking-legacy" id="ranking-legacy"></p>'+
-      '<details class="ranking-profile"><summary>'+icon('settings')+'닉네임 · 순위 집계 안내</summary><form id="nickname-form" novalidate><label for="nickname-input">다른 유저에게 보이는 닉네임</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" value="'+esc(identity?.nickname||'')+'" placeholder="게임에서 사용할 이름" required><button type="submit">저장</button></div><p id="nickname-status" role="status"></p></form><p>'+(rankGameplay==='competition-v1'?'최고 완료 단계가 높은 순서이며, 같은 단계에서는 해당 단계의 최고 점수로 비교해요. 단계와 점수가 같으면 공동 순위예요.':'과거 기록은 당시 규칙의 단계별 최고 점수를 합산해요.')+' 서버에서 검증한 완료 기록만 반영돼요.</p><p>주간은 월요일 오전 9시, 월간은 매월 1일 오전 9시(한국 시간)에 새로 시작해요. 판을 시작한 주·월의 기록으로 집계되며 72시간 안에 제출해야 해요.</p><label for="ranking-gameplay">기록 종류</label><select id="ranking-gameplay">'+[['competition-v1','현재 경쟁 기록'],['campaign-v2','이전 메인게임 기록'],['legacy','초기 온라인 기록']].map(([value,label])=>'<option value="'+value+'" '+(rankGameplay===value?'selected':'')+'>'+label+'</option>').join('')+'</select></details>';
+      '<details class="ranking-profile"><summary>'+icon('settings')+'닉네임 변경 · 순위 기준</summary><form id="nickname-form" novalidate><label for="nickname-input">공개 닉네임</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" value="'+esc(identity?.nickname||'')+'" placeholder="닉네임 입력" required><button type="submit">저장</button></div><p id="nickname-status" role="status"></p></form><p>'+(rankGameplay==='competition-v1'?'최고 단계가 같으면 점수로 순위를 정해요. 점수도 같으면 공동 순위예요.':'이전 기록은 단계별 최고 점수를 합산해요.')+' </p><p>매주 월요일과 매달 1일 오전 9시(한국 시간)에 새 순위가 시작돼요. 시작 후 72시간 안에 보낸 기록은 게임을 시작한 주와 달에 반영돼요.</p><label for="ranking-gameplay">기록 종류</label><select id="ranking-gameplay">'+[['competition-v1','현재 기록'],['campaign-v2','이전 기록'],['legacy','초기 온라인 기록']].map(([value,label])=>'<option value="'+value+'" '+(rankGameplay===value?'selected':'')+'>'+label+'</option>').join('')+'</select></details>';
     if(!inPage){$('modal-actions').replaceChildren();modalButton('게임으로 돌아가기',closeModal,true);}
     content.querySelector('[data-ranking-duels]')?.addEventListener('click',()=>openOnline('ranking'));
     for(const button of content.querySelectorAll('[data-scope]'))button.addEventListener('click',()=>{rankScope=button.dataset.scope;rankingModal();});
@@ -1392,8 +1481,9 @@
       try {
         const name=rankingNicknameValue();
         if(ranking.getIdentity())await ranking.setNickname(name);else await ranking.register(name);
+        syncNickname();
         if(!rankingVisible()||request!==rankRequest)return;
-        $('nickname-status').textContent='이 이름으로 만나요!';
+        $('nickname-status').textContent='닉네임을 변경했어요.';
         loadRanking(request);
       }catch(error){if(rankingVisible()&&request===rankRequest)rankingNicknameAlert(error.code==='NICKNAME_TAKEN'?'이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.':error.message||'이름을 저장하지 못했어요.');}
       finally{if(button.isConnected)button.disabled=false;}
@@ -1415,15 +1505,15 @@
     window.LumiEntry?.alert(message,{title:'닉네임을 확인해 주세요',focus:()=>$('nickname-input'),select:true});
   }
   function rankingJoinModal(request) {
-    rankingContent().innerHTML='<div class="ranking-banner"><span class="league-trophy">'+icon('trophy')+'</span><div><strong>닉네임을 연결해요</strong><small>메인게임 주간·월간 랭킹에 함께해요.</small></div></div><p>이메일·전화번호·로그인 비밀번호 없이 닉네임만 등록합니다. 이름은 랭킹에서 공개되며 중복되지 않아요.</p><form id="nickname-form" class="ranking-profile" novalidate><label for="nickname-input">닉네임 (2~16자)</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" required placeholder="나만의 이름"><button type="submit">가입</button></div><p id="nickname-status" role="status"></p></form><p class="save-note">이 기기에 계정 인증 정보가 저장돼요. 다른 기기에서는 백업 파일로 복원할 수 있습니다.</p>';
+    rankingContent().innerHTML='<div class="ranking-banner"><span class="league-trophy">'+icon('trophy')+'</span><div><strong>닉네임 등록</strong></div></div><p>순위와 대결에 표시되는 이름이에요.</p><form id="nickname-form" class="ranking-profile" novalidate><label for="nickname-input">닉네임 (2~16자)</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" required placeholder="닉네임 입력"><button type="submit">등록</button></div><p id="nickname-status" role="status"></p></form><p class="save-note">다른 기기에서 이어 하려면 설정에서 백업 파일을 만들어 두세요.</p>';
     if(modalType==='ranking')modalButton('게임으로 돌아가기',closeModal,true);
     $('nickname-form').addEventListener('submit',async e=>{
       e.preventDefault();const button=e.target.querySelector('button');if(button.disabled)return;button.disabled=true;const status=$('nickname-status');
       try{
         const name=rankingNicknameValue();
         await ranking.register(name);
-        updateRankStatus();if(screen!=='play')renderHome();
-        if(rankingVisible()&&request===rankRequest){showModal('ranking');toast('닉네임을 연결했어요. 다음 새 메인게임부터 랭킹에 참여해요.',3500);}
+        syncNickname();updateRankStatus();if(screen!=='play')renderHome();
+        if(rankingVisible()&&request===rankRequest){showModal('ranking');toast('다음 판부터 순위에 참여해요.',3500);}
       }catch(error){if(rankingVisible()&&request===rankRequest&&status.isConnected)rankingNicknameAlert(error.code==='NICKNAME_TAKEN'?'이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.':error.message||'가입에 실패했어요. 다시 연결해 주세요.');}
       finally{if(button.isConnected)button.disabled=false;}
     });
@@ -1436,29 +1526,29 @@
       const [result,account]=await Promise.all([ranking.leaderboard({scope:rankScope,period:rankPeriod,level:rankStage,gameplay:rankGameplay}),ranking.getProfile({gameplay:rankGameplay})]);
       if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch)return;
       syncRewards(result);syncRewards(account);
-      $('ranking-population').textContent=fmt(result.totalPlayers)+'명 참여';
-      $('ranking-results').innerHTML=result.entries.length?'<ol class="ranking-list">'+result.entries.map(e=>rankRow(e)).join('')+'</ol>':'<div class="ranking-empty"><span>'+icon('trophy')+'</span><strong>아직 등록된 기록이 없어요</strong><p>'+(rankGameplay==='competition-v1'?'게임을 클리어하고 첫 기록을 남겨요.':'이전 온라인 기록은 보관 중이며, 새 메인게임 점수는 현재 메인게임 랭킹에서 확인할 수 있어요.')+'</p></div>';
+      $('ranking-competition').hidden=false;$('ranking-population').textContent=fmt(result.totalPlayers)+'명 참여';
+      $('ranking-results').innerHTML=result.entries.length?'<ol class="ranking-list">'+result.entries.map(e=>rankRow(e)).join('')+'</ol>':'<div class="ranking-empty"><span>'+icon('trophy')+'</span><strong>아직 등록된 기록이 없어요</strong></div>';
       renderCompetition(result);renderWeekly();
-      $('ranking-own').innerHTML=result.neighbors?.length>1?'<div class="own-rank-label">내 주변의 라이벌</div><ol class="ranking-list ranking-neighbors">'+result.neighbors.map(e=>rankRow(e,e.isYou)).join('')+'</ol>':'';
+      $('ranking-own').innerHTML=result.neighbors?.length>1?'<div class="own-rank-label">내 앞뒤 순위</div><ol class="ranking-list ranking-neighbors">'+result.neighbors.map(e=>rankRow(e,e.isYou)).join('')+'</ol>':'';
       $('ranking-legacy').textContent=(rankStartIssue?.code==='RULESET_CHANGED'?rankStartIssue.message+' ':'')+(account.legacyStats?.records?'이전 점수 규칙의 '+account.legacyStats.completedStages+'개 단계 기록과 해금은 그대로 보관 중이에요.':'');
       const periodInfo=rankPeriod==='month'?result.month:result.week;
-      $('ranking-reset').textContent=rankPeriod==='all'?'단계별 최고 기록을 계속 간직해요.':
-        (rankPeriod==='month'?'새 달의 시작 · ':'새 주의 시작 · ')+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(periodInfo.endsAt))+' (한국 시간)';
+      $('ranking-reset').textContent=rankPeriod==='all'?'':
+        (rankPeriod==='month'?'다음 월간 순위 · ':'다음 주간 순위 · ')+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(periodInfo.endsAt))+' (한국 시간)';
       updateRankStatus();
     }catch(error){
       if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch)return;
       const recovery=ranking.getRecoveryState();
       if(recovery.required){
-        $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('help')+'</span><strong>랭킹 계정의 연결을 확인해 주세요</strong><p>서버가 저장된 계정을 확인하지 못했어요.<br>기기 진행과 대기 기록은 그대로 보관하고 있어요.</p><button id="recover-ranking" class="secondary-button">랭킹 연결 방법 보기</button></div>';
-        $('ranking-own').replaceChildren();$('ranking-reset').textContent='다시 연결할 때 기존 기록의 보관 방법을 먼저 안내해요.';
-        $('ranking-competition').innerHTML='<strong>게임 진행과 이전 기록은 그대로예요</strong><p>계정 연결 방법을 확인하고 보관한 온라인 기록을 관리해요.</p>';renderWeekly(false);updateRankStatus();
+        $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('help')+'</span><strong>계정 확인이 필요해요</strong><p>진행 상황과 보내지 못한 기록은 그대로예요.</p><button id="recover-ranking" class="secondary-button">계정 연결 방법</button></div>';
+        $('ranking-own').replaceChildren();$('ranking-reset').textContent='';
+        $('ranking-competition').replaceChildren();$('ranking-competition').hidden=true;renderWeekly(false);updateRankStatus();
         $('recover-ranking').addEventListener('click',()=>showModal('ranking-recovery'));return;
       }
-      const offlineTitle=error.code==='REQUEST_TIMEOUT'?'연결에 시간이 조금 더 필요해요':error.code==='NETWORK_ERROR'?'랭킹 연결을 확인해 주세요':'잠시 연결을 기다리고 있어요';
-      const offlineMessage=error.code==='REQUEST_TIMEOUT'?'서버 응답을 기다리다 잠시 멈췄어요.<br>기록은 보관 중이니 다시 연결해 주세요.':error.code==='NETWORK_ERROR'?'네트워크 연결을 확인한 뒤 다시 눌러 주세요.<br>메인게임은 계속 즐길 수 있어요.':esc(String(error.message||'메인게임은 계속 즐길 수 있어요. 연결되면 다른 친구들의 기록을 만나봐요.').slice(0,160));
-      $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('flower')+'</span><strong>'+offlineTitle+'</strong><p>'+offlineMessage+'</p>'+(ranking.pendingCount?'<small>제출을 기다리는 기록 '+ranking.pendingCount+'개</small>':'')+'<button id="retry-ranking" class="secondary-button">다시 연결하기</button></div>';
-      $('ranking-own').replaceChildren();$('ranking-reset').textContent='연습 기록은 이 기기에 저장돼요.';
-      $('ranking-competition').innerHTML='<strong>연결되면 다음 라이벌을 만나요</strong><p>플레이 기록은 이 기기에 보관해요.</p>';renderWeekly(false);
+      const offlineTitle=error.code==='REQUEST_TIMEOUT'?'연결 시간이 초과됐어요':error.code==='NETWORK_ERROR'?'인터넷 연결을 확인해 주세요':'순위를 불러오지 못했어요';
+      const offlineMessage=error.code==='REQUEST_TIMEOUT'?'잠시 후 다시 연결해 주세요.':error.code==='NETWORK_ERROR'?'오프라인에서도 게임은 계속할 수 있어요.':esc(String(error.message||'오프라인에서도 게임은 계속할 수 있어요.').slice(0,160));
+      $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('flower')+'</span><strong>'+offlineTitle+'</strong><p>'+offlineMessage+'</p>'+(ranking.pendingCount?'<small>전송 대기 '+ranking.pendingCount+'개</small>':'')+'<button id="retry-ranking" class="secondary-button">다시 연결</button></div>';
+      $('ranking-own').replaceChildren();$('ranking-reset').textContent='';
+      $('ranking-competition').replaceChildren();$('ranking-competition').hidden=true;renderWeekly(false);
       $('retry-ranking').addEventListener('click',rankingModal);
     }
   }
@@ -1468,11 +1558,11 @@
     modalHeader('','랭킹 계정을 다시 연결할까요?','wink');
     $('modal-content').innerHTML='<p><strong>'+esc(recovery.nickname||'기존 랭킹 친구')+'</strong> 계정을 서버에서 확인하지 못했어요.</p>'+
       '<p>새 랭킹 계정을 연결하면 기존 계정 정보와 대기 기록 '+fmt(recovery.pendingCount)+'건을 이 기기에 따로 보관해요. 기존 기록을 새 계정의 점수로 옮기지는 않아요.</p>'+
-      '<p class="save-note">완료한 단계와 이전 기록은 유지돼요. 현재 판은 기기 기록으로 이어가며 다음 새 메인게임부터 새 계정의 랭킹에 참여해요. 이전 온라인 기록은 새 계정의 순위에 합산하지 않아요.</p><label class="backup-field">새로운 고유 닉네임<input id="recovery-nickname" type="text" minlength="2" autocomplete="off" value="'+esc(ranking.getPendingRegistration?.()?.purpose==='reconnect'?ranking.getPendingRegistration().nickname:'')+'" placeholder="기존 계정과 다른 이름"></label><p id="recovery-status" class="save-note" role="status"></p>';
+      '<p class="save-note">완료한 단계는 유지돼요. 다음 판부터 새 계정으로 순위에 참여해요.</p><label class="backup-field">새 닉네임<input id="recovery-nickname" type="text" minlength="2" autocomplete="off" value="'+esc(ranking.getPendingRegistration?.()?.purpose==='reconnect'?ranking.getPendingRegistration().nickname:'')+'" placeholder="기존 계정과 다른 이름"></label><p id="recovery-status" class="save-note" role="status"></p>';
     modalButton('기존 기록 보관하고 새로 연결',async()=>{
       if(recoveryBusy)return;
       recoveryBusy=true;$('modal-close').disabled=true;
-      $('recovery-status').textContent='기존 기록을 안전하게 보관하고 새 계정을 연결하고 있어요.';
+      $('recovery-status').textContent='새 계정 연결 중…';
       const buttons=[...$('modal-actions').querySelectorAll('button')];buttons.forEach(button=>{button.disabled=true;});
       const request=++rankRequest;
       try{
@@ -1493,7 +1583,7 @@
         }
       }finally{recoveryBusy=false;$('modal-close').disabled=false;buttons.forEach(button=>{if(button.isConnected)button.disabled=false;});}
     },true);
-    modalButton('지금은 기존 기록 유지',()=>showModal('ranking'));
+    modalButton('기존 계정 유지',()=>showModal('ranking'));
   }
 
   function goalsModal(){
@@ -1505,10 +1595,10 @@
   function helpModal(){
     modalHeader('','게임 방법','idle',null);$('modal').classList.add('help');
     if(mode==='campaign'&&!isCompetition()){
-      $('modal-content').innerHTML='<div class="competition-help"><p><strong>이전 저장판의 규칙</strong><br>남은 이동과 제한 시간 안에 표시된 목표를 완성하세요. 목표를 누르면 지금 남은 수와 제거 방법을 볼 수 있어요. 목표·도움말 창을 연 동안에는 제한 시간이 흐르지 않아요.</p><p><strong>매치와 특수 블록</strong><br>이웃한 블록을 바꿔 같은 블록 3개 이상을 맞추세요. 4개·5개·T/L 매치로 특수 블록을 만들고, 특수 블록끼리 바꾸면 더 넓게 제거해요.</p><p><strong>바닥과 장애물</strong><br>바닥 표식과 서리는 그 칸을 포함한 매치나 특수 블록·폭탄으로 맞히세요. 상자는 바로 옆 매치로도 제거할 수 있어요. 씨앗은 같은 세로줄의 아래쪽 블록을 제거해 마지막 행까지 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>남은 도구 사용</strong><br>힌트는 버튼을 누를 때만 표시돼요. 섞기와 폭탄은 화면에 표시된 남은 수만큼 사용할 수 있어요. 폭탄은 선택한 칸 주변을 제거해요.</p></div>';
+      $('modal-content').innerHTML='<div class="competition-help"><p><strong>이전 게임의 규칙</strong><br>시간과 교환 횟수가 남아 있을 때 목표를 모두 달성하세요. 목표를 누르면 지금 남은 수와 제거 방법을 볼 수 있어요. 목표·도움말 창을 연 동안에는 제한 시간이 흐르지 않아요.</p><p><strong>매치와 특수 블록</strong><br>이웃한 블록을 바꿔 같은 블록 3개 이상을 맞추세요. 4개·5개·T/L 매치로 특수 블록을 만들고, 특수 블록끼리 바꾸면 더 넓게 제거해요.</p><p><strong>바닥과 장애물</strong><br>바닥 표식과 서리는 그 칸을 포함한 매치나 특수 블록·폭탄으로 맞히세요. 상자는 바로 옆 매치로도 제거할 수 있어요. 씨앗은 같은 세로줄의 아래쪽 블록을 제거해 마지막 행까지 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>남은 도구 사용</strong><br>힌트는 버튼을 눌러 확인하세요. 섞기와 폭탄은 화면에 표시된 남은 수만큼 사용할 수 있어요. 폭탄은 선택한 칸 주변을 제거해요.</p></div>';
       modalButton('게임으로 돌아가기',closeModal,true);return;
     }
-    $('modal-content').innerHTML='<div class="competition-help"><p><strong>세 개를 모으면 팡!</strong><br>이웃한 블록을 밀거나 하나씩 눌러 바꿔요. 남은 이동 안에 표시된 목표를 모두 완성하세요. 플레이 중 목표를 누르면 제거 방법을 확인할 수 있어요.</p><p><strong>4개 · 5개 · T/L 매치</strong><br>한 줄 제거, 같은 색 제거, 폭탄이 생겨요. 특수 블록은 이웃 블록과 바꾸면 발동해요. 서리와 고정 상자는 먼저 제거해야 바꿀 수 있어요.</p><details class="competition-special-help"><summary>특수 블록 조합</summary><dl><div><dt>줄 + 줄</dt><dd>가로·세로 한 줄씩 제거해요.</dd></div><div><dt>줄 + 폭탄</dt><dd>가로·세로 3줄씩 제거해요.</dd></div><div><dt>폭탄 + 폭탄</dt><dd>주변 5×5칸을 제거해요.</dd></div><div><dt>무지개 + 특수</dt><dd>같은 색 블록마다 함께 바꾼 특수 효과가 발동해요.</dd></div><div><dt>무지개 + 무지개</dt><dd>판 전체를 타격해요. 겹이 남은 장애물과 함정은 그대로 남을 수 있어요.</dd></div></dl></details><p><strong>바닥 · 상자 · 서리</strong><br>금색 바닥은 그 칸에서 매치하거나 특수 블록·망치로 맞히세요. 두 겹은 두 번 제거해요. 고정 상자는 옆 매치로도 부술 수 있고, 서리는 그 칸을 직접 맞혀야 해요. 상자 아래 바닥은 상자를 연 뒤 제거해요. 빈 공간으로는 교환할 수 없어요.</p><details class="competition-special-help"><summary>채소 상자 · 연쇄 상자</summary><p>채소 그림이 있는 상자는 같은 채소를 바로 옆에서 맞추세요. 특수 블록으로 직접 맞히거나 망치를 쓰면 색과 관계없이 한 겹을 열어요.</p><p>별표가 있는 연쇄 상자는 마지막 겹을 열면 주변 3×3칸을 터뜨려요. 가까운 연쇄 상자까지 열리면 연달아 터져요. 상자를 누르면 그 칸의 규칙을 볼 수 있어요.</p></details><p><strong>운반물과 함정</strong><br>씨앗 아래의 상자·서리와 블록을 치워 화살표 출구로 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>힌트 · 섞기 · 망치</strong><br>힌트는 버튼을 누를 때만 표시돼요. 섞기와 망치는 판마다 2회, 함정 도구는 필요한 단계에서 지급돼요. 메인게임에는 시간 제한이 없어요.</p></div><p class="keyboard-note">방향키 이동 · Enter/Space 선택<br>Shift+방향키 교환 · Esc 취소</p>';
+    $('modal-content').innerHTML='<div class="competition-help"><p><strong>세 개를 모으면 팡!</strong><br>이웃한 블록을 밀거나 하나씩 눌러 바꿔요. 시간과 횟수가 남아 있을 때 목표를 모두 달성하세요. 플레이 중 목표를 누르면 제거 방법을 확인할 수 있어요.</p><p><strong>4개 · 5개 · T/L 매치</strong><br>일렬로 4개를 맞추면 한 줄, 5개면 같은 색을 모두 없앨 수 있어요. T자나 L자로 맞추면 폭탄이 생겨요. 특수 블록은 이웃 블록과 바꾸면 발동해요. 서리와 고정 상자는 먼저 제거해야 바꿀 수 있어요.</p><details class="competition-special-help"><summary>특수 블록 조합</summary><dl><div><dt>줄 + 줄</dt><dd>가로·세로 한 줄씩 제거해요.</dd></div><div><dt>줄 + 폭탄</dt><dd>가로·세로 3줄씩 제거해요.</dd></div><div><dt>폭탄 + 폭탄</dt><dd>주변 5×5칸을 제거해요.</dd></div><div><dt>무지개 + 특수</dt><dd>같은 색 블록마다 함께 바꾼 특수 효과가 발동해요.</dd></div><div><dt>무지개 + 무지개</dt><dd>판 전체를 타격해요. 겹이 남은 장애물과 함정은 그대로 남을 수 있어요.</dd></div></dl></details><p><strong>바닥 · 상자 · 서리</strong><br>금색 바닥은 그 칸에서 매치하거나 특수 블록·망치로 맞히세요. 두 겹은 두 번 제거해요. 고정 상자는 옆 매치로도 부술 수 있고, 서리는 그 칸을 직접 맞혀야 해요. 상자 아래 바닥은 상자를 연 뒤 제거해요. 빈 공간으로는 교환할 수 없어요.</p><details class="competition-special-help"><summary>채소 상자 · 연쇄 상자</summary><p>채소 그림이 있는 상자는 같은 채소를 바로 옆에서 맞추세요. 특수 블록으로 직접 맞히거나 망치를 쓰면 색과 관계없이 한 겹을 열어요.</p><p>별표가 있는 연쇄 상자는 마지막 겹을 열면 주변 3×3칸을 터뜨려요. 가까운 연쇄 상자까지 열리면 연달아 터져요. 상자를 누르면 그 칸의 규칙을 볼 수 있어요.</p></details><p><strong>씨앗과 함정</strong><br>씨앗 아래의 상자·서리와 블록을 치워 화살표 출구로 내려보내세요. 자물쇠는 함정 해제 도구로 풀어요.</p><p><strong>힌트 · 섞기 · 망치</strong><br>힌트는 버튼을 눌러 확인하세요. 섞기와 망치는 판마다 2회, 함정 도구는 필요한 단계에서 지급돼요. 일시정지하거나 연속으로 블록이 터지는 동안에는 시간이 줄지 않아요.</p></div><p class="keyboard-note">방향키 이동 · Enter/Space 선택<br>Shift+방향키 교환 · Esc 취소</p>';
     modalButton('게임으로 돌아가기',closeModal,true);
   }
   function starMarkup(count,large=false) {
@@ -1516,7 +1606,7 @@
   }
   function scoreInfoModal(){
     modalHeader('','점수와 순위','idle',null);
-    $('modal-content').innerHTML='<div class="competition-help"><p><strong>목표를 모두 완료해야 기록 인정</strong><br>매치와 연쇄로 점수를 얻고, 완료 시 남은 이동 보너스를 받아요. 충분히 매치하면 점수 옆에 ×2가 표시되며 이후 3번의 교환 동안 매치 점수가 두 배가 돼요.</p><p><strong>높은 단계가 먼저, 같은 단계에서는 점수</strong><br>주간·월간·전체 순위는 서버에서 확인한 최고 완료 단계와 그 단계의 최고 점수를 비교해요.</p><p><strong>모두 같은 조건</strong><br>새 경쟁 게임은 같은 단계의 보드와 무료 도구가 같아요. 캐릭터 성장이나 재배 보너스는 적용하지 않아요.</p></div>';
+    $('modal-content').innerHTML='<div class="competition-help"><p><strong>점수 올리는 법</strong><br>블록을 맞추거나 콤보를 만들면 점수를 얻어요. 단계를 깨면 보너스가 있어요. ×2가 뜨면 다음 세 번의 교환에서 매치 점수가 두 배가 돼요.</p><p><strong>순위 기준</strong><br>더 높은 단계를 깬 사람이 앞서요. 단계가 같으면 해당 단계의 최고 점수로 겨뤄요.</p></div>';
     modalButton('닫기',closeModal,true);
   }
   function friendshipReward() {
@@ -1541,7 +1631,7 @@
       '<div class="friendship-result-detail"><span>팡빛 모으기 +'+fmt(reward.collectedXp)+' · 클리어 +'+fmt(reward.clearXp)+'</span><span>'+fmt(displayAfter)+(after.next?' / '+after.next:'')+'</span></div>'+
       '<p class="friendship-perk '+(up?'unlocked':'')+'">'+icon(up?'spark':'heart')+'<span><strong>'+(up?'새 혜택 · ':'')+esc(after.perkLabel)+'</strong>'+esc(after.perkDescription)+(up?' 다음 판부터 적용돼요.':'')+'</span></p>'+
       (next?'<small class="friendship-next">다음 선물 · Lv.'+(after.level+1)+' '+esc(next.perkLabel)+'</small>':'<small class="friendship-next">모든 친구 혜택이 열렸어요!</small>')+
-      (!verified?'<small class="friendship-verification">'+(pending?'연결 후 검증되면 리그 친밀도에도 반영돼요.':'이번 판 +'+fmt(gainedXp)+' XP를 기기에 저장했어요.')+(displayAfter>afterXp?' 보관된 '+fmt(displayAfter)+' XP와 열린 혜택은 유지돼요.':'')+'</small>':'');
+      (!verified?'<small class="friendship-verification">'+(pending?'연결 후 리그 친밀도에 반영돼요.':'이번 판 +'+fmt(gainedXp)+' XP')+(displayAfter>afterXp?' 보관된 '+fmt(displayAfter)+' XP와 열린 혜택은 유지돼요.':'')+'</small>':'');
     if(memoryAfter>memoryBefore){
       const memory=LumiStory.characters[reward.buddyType].memories[memoryAfter-1];
       const note=document.createElement('button');note.className='friendship-memory';
@@ -1561,7 +1651,7 @@
   }
   function resultMoment(){
     const title=resultDetails.newBest?'새로운 최고 기록!':level+'단계 클리어';
-    const body='이번 점수 '+fmt(game.score)+'점 · 별 '+game.snapshot().stars+'개. '+(rankRun?'검증을 마치면 주간·월간 순위에 반영돼요.':'기기에 최고 기록을 저장했어요.');
+    const body='이번 점수 '+fmt(game.score)+'점 · 별 '+game.snapshot().stars+'개. '+(rankRun?'검증을 마치면 주간·월간 순위에 반영돼요.':'');
     return '<section class="result-moment" data-moment="record" aria-label="이번 판 기록"><span class="result-moment-art" aria-hidden="true">'+portrait(game.buddy?.type??profile.selectedBuddy,'happy')+'</span><div><small>메인 점수 도전</small><h3>'+esc(title)+'</h3><p>'+esc(body)+'</p></div></section>';
   }
   function retryAdvice(snapshot){
@@ -1581,14 +1671,14 @@
   function competitionResultModal(win){
     const snapshot=game.snapshot(),current=isCompetition();$('modal').classList.add('result-modal','simple-result','competition-result');
     if(win)$('modal').classList.add('result-win');
-    modalHeader(level+'단계'+(current?'':' · 이전 저장판'),win?(resultDetails.newBest?'최고 기록 갱신!':'클리어!'):resultDetails.timeExpired?'시간 종료':'다시 도전','idle',null);
+    modalHeader(level+'단계'+(current?'':' · 이전 게임'),win?(resultDetails.newBest?'새 최고 기록!':'클리어!'):resultDetails.timeExpired?'시간 종료':level+'단계 종료','idle',null);
     const remainingGoals=win?[]:puzzleGoals(snapshot,true).filter(g=>g.remaining>0);
-    const remainingMarkup=remainingGoals.length?'<section class="competition-remaining-goals" aria-labelledby="remaining-goals-title"><h3 id="remaining-goals-title">남은 목표</h3><ul>'+remainingGoals.map(g=>'<li data-goal-id="'+g.id+'"><span class="objective-art" aria-hidden="true">'+g.art+'</span><span>'+esc(g.label)+'</span><strong>'+fmt(g.remaining)+(g.id==='score'?'점':'개')+'</strong></li>').join('')+'</ul><details><summary>목표를 완료하는 방법</summary>'+remainingGoals.map(g=>'<p><strong>'+esc(g.label)+'</strong><br>'+esc(g.rule)+'</p>').join('')+'</details></section>':'';
-    const caption=win?(!current?'이전 저장판을 마쳤어요. 현재 게임을 이어갈 수 있어요.':level<TOTAL?'다음 단계에 도전할 수 있어요.':'이 단계의 최고 점수에 다시 도전할 수 있어요.'):resultDetails.timeExpired?'제한 시간이 끝났어요. 남은 목표를 확인하고 다시 도전하세요.':'이동 수를 모두 사용했어요. 남은 목표를 확인하고 다시 도전하세요.';
-    $('modal-content').innerHTML='<div class="result-score">'+fmt(game.score)+'<small>점</small></div><p class="competition-result-caption">'+esc(caption)+'</p>'+remainingMarkup+'<div class="result-metrics"><span>남은 이동 <strong>'+game.moves+'</strong></span><span>최고 연쇄 <strong>'+maxCombo+'</strong></span></div><div id="result-ranking" class="result-ranking"></div><p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'기기에 저장하지 못했어요.':'기기에 저장했어요.')+'</p>';
+    const remainingMarkup=remainingGoals.length?'<section class="competition-remaining-goals" aria-labelledby="remaining-goals-title"><h3 id="remaining-goals-title">남은 목표</h3><ul>'+remainingGoals.map(g=>'<li data-goal-id="'+g.id+'"><span class="objective-art" aria-hidden="true">'+g.art+'</span><span>'+esc(g.label)+'</span><strong>'+fmt(g.remaining)+(g.id==='score'?'점':'개')+'</strong></li>').join('')+'</ul><details><summary>목표 달성 방법</summary>'+remainingGoals.map(g=>'<p><strong>'+esc(g.label)+'</strong><br>'+esc(g.rule)+'</p>').join('')+'</details></section>':'';
+    const caption=win?(!current?'이전 게임을 마쳤어요.':level<TOTAL?'':'마지막 단계까지 모두 클리어!'):resultDetails.timeExpired?'':'교환 횟수를 모두 썼어요.';
+    $('modal-content').innerHTML='<div class="result-score">'+fmt(game.score)+'<small>점</small></div>'+(caption?'<p class="competition-result-caption">'+esc(caption)+'</p>':'')+remainingMarkup+'<div class="result-metrics"><span>남은 횟수 <strong>'+game.moves+'</strong></span><span>최대 콤보 <strong>'+maxCombo+'</strong></span></div><div id="result-ranking" class="result-ranking"></div><p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'저장하지 못했어요. 다시 저장해 주세요.':'')+'</p>';
     if(!current)modalButton('현재 게임으로',resumeCampaign,true);else if(win&&level<TOTAL)modalButton('다음 단계',()=>openGarden(level+1),true);else modalButton('다시 도전',()=>openGarden(level),true);
-    modalButton('순위 보기',()=>showModal('ranking'));modalButton('게임 홈',goHome);
-    if(resultDetails.persisted===false)modalButton('다시 저장',()=>{resultDetails.persisted=rememberSession();$('v2-result-save').textContent=resultDetails.persisted?'기기에 저장했어요.':'저장 공간을 확인해 주세요.';});
+    modalButton('순위 보기',()=>showModal('ranking'));modalButton('홈으로 돌아가기',goHome);
+    if(resultDetails.persisted===false)modalButton('다시 저장',()=>{resultDetails.persisted=rememberSession();$('v2-result-save').textContent=resultDetails.persisted?'':'저장 공간을 확인해 주세요.';});
     updateResultRanking();
   }
   function resultModal(win) {
@@ -1600,11 +1690,11 @@
     const goals=snapshot.objectives.map(g=>'<span>'+art(g.type,win?'happy':'idle')+(g.current>=g.target?icon('check'):Math.max(0,g.target-g.current)+' 남음')+'</span>').join('')+
       (game.budsGoal?'<span>'+icon('flower')+(game.bloomed>=game.budsGoal?icon('check'):(game.budsGoal-game.bloomed)+' 남음')+'</span>':'')+Object.entries(snapshot.terrainRemaining||{}).filter(([kind])=>snapshot.terrainGoal[kind]).map(([kind,n])=>'<span aria-label="'+terrainName(kind)+' '+n+'개 남음">'+terrainIcon(kind)+(n?n+' 남음':icon('check'))+'</span>').join('')+(snapshot.deliveryGoal?'<span aria-label="씨앗 '+snapshot.deliveryRemaining+'개 남음">'+terrainIcon('delivery')+(snapshot.deliveryRemaining?snapshot.deliveryRemaining+' 남음':icon('check'))+'</span>':'')+(snapshot.trapGoal?'<span aria-label="자물쇠 함정 '+snapshot.trapsRemaining+'개 남음">'+icon('lock')+(snapshot.trapsRemaining?snapshot.trapsRemaining+' 남음':icon('check'))+'</span>':'');
     const details='<details class="v2-result-details result-more"><summary>점수 · 보상 자세히</summary><div class="result-detail-body">'+
-      (parts?'<dl class="score-breakdown"><div><dt>퍼즐 · 연쇄</dt><dd>'+fmt(parts.matchScore)+'</dd></div>'+
+      (parts?'<dl class="score-breakdown"><div><dt>퍼즐 · 콤보</dt><dd>'+fmt(parts.matchScore)+'</dd></div>'+
         (parts.buddyStartBonus+parts.buddyMatchBonus+(parts.buddyFeverBonus||0)?'<div><dt>캐릭터 보너스</dt><dd>+'+fmt(parts.buddyStartBonus+parts.buddyMatchBonus+(parts.buddyFeverBonus||0))+'</dd></div>':'')+
-        (win&&snapshot.scoringVersion===4?'<div><dt>남은 이동 보너스</dt><dd>+'+fmt(parts.moveBonus)+'</dd></div>':'')+
+        (win&&snapshot.scoringVersion===4?'<div><dt>추가 점수</dt><dd>+'+fmt(parts.moveBonus)+'</dd></div>':'')+
         (parts.efficiencyBonus?'<div><dt>10회 여유 클리어</dt><dd>+'+fmt(parts.efficiencyBonus)+'</dd></div>':'')+'</dl>':'')+
-      '<div class="result-detail"><div><span>남은 이동</span><strong>'+game.moves+'</strong></div><div><span>최고 연쇄</span><strong>×'+maxCombo+'</strong></div><div><span>피운 꽃</span><strong>'+game.bloomed+'</strong></div></div>'+
+      '<div class="result-detail"><div><span>남은 횟수</span><strong>'+game.moves+'</strong></div><div><span>최대 콤보</span><strong>×'+maxCombo+'</strong></div><div><span>피운 꽃</span><strong>'+game.bloomed+'</strong></div></div>'+
       '<div class="result-goals">'+goals+'</div>'+
       (!win?'<p class="retry-detail">'+esc(advice.tip)+'</p>':'')+
       rewardSummary(win)+journeyResultCard(win)+(win?chapterResultCard()+'<div id="result-friendship" class="result-friendship"></div>':'')+
@@ -1615,15 +1705,15 @@
       '<div class="result-score">'+fmt(game.score)+'<small>점</small></div></div>'+
       (!win?'<p class="retry-summary">'+esc(resultDetails.timeExpired?'2분이 지났어요. 새 판에서 다시 도전해요.':advice.title)+'</p>':'')+
       '<div id="result-ranking" class="result-ranking"></div>'+
-      '<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'저장하지 못했어요. 아래에서 다시 저장해 주세요.':'기기에 저장했어요')+'</p>'+details;
+      '<p id="v2-result-save" class="v2-result-save" role="status">'+(resultDetails.persisted===false?'저장하지 못했어요. 아래에서 다시 저장해 주세요.':'')+'</p>'+details;
     wireStoryLinks();wireWorldLinks();updateResultRanking();
     $('result-replay').addEventListener('click',()=>win?openGarden(level):showModal('map'));
     $('result-cultivation')?.addEventListener('click',()=>{closeModal();setScreen('garden');});
     if(win&&level<TOTAL)modalButton('다음 단계로 →',()=>openGarden(level+1),true);
     else modalButton(win?'순위 보기':'다시 도전',()=>win?showModal('ranking'):openGarden(level),true);
     if(win&&level<TOTAL)modalButton('순위 보기',()=>showModal('ranking'));
-    if(resultDetails.persisted===false)modalButton('기기 기록 다시 저장',()=>{resultDetails.persisted=rememberSession();$('v2-result-save').textContent=resultDetails.persisted?'기기에 저장했어요':'아직 저장할 수 없어요. 저장 공간을 확인해 주세요.';});
-    modalButton('게임 홈',goHome);
+    if(resultDetails.persisted===false)modalButton('다시 저장',()=>{resultDetails.persisted=rememberSession();$('v2-result-save').textContent=resultDetails.persisted?'':'아직 저장할 수 없어요. 저장 공간을 확인해 주세요.';});
+    modalButton('홈으로 돌아가기',goHome);
     updateFriendshipResult();
   }
   function storyScene(chapter,types) {
@@ -1802,21 +1892,26 @@
     const start=page*24+1,end=Math.min(TOTAL,start+23,Math.max(6,Math.ceil((competition.unlocked+1)/6)*6));
     $('modal-actions').replaceChildren();$('modal').classList.add('competition-map');
     modalHeader('','단계 선택','idle',null);
-    $('modal-content').innerHTML='<div class="competition-map-head"><strong>'+start+'–'+end+'단계</strong><span>최고 '+LumiCompetitionProgress.summary(competition).highestLevel+'단계 완료</span></div><div class="competition-stage-grid">'+Array.from({length:end-start+1},(_,i)=>{const id=start+i,r=competition.records[id],locked=id>competition.unlocked;return '<button type="button" data-level="'+id+'" '+(locked?'disabled':'')+' class="'+(id===(storedSession?.level||competition.unlocked)?'current':'')+'" aria-label="'+id+'단계, '+(locked?'잠김':r?'완료, 최고 '+r.score+'점':'도전 가능')+'"><strong>'+id+'</strong><small>'+(locked?icon('lock'):r?icon('check'):'도전')+'</small></button>';}).join('')+'</div><div class="competition-page"><button type="button" data-page="-1" '+(!page?'disabled':'')+' aria-label="이전 24단계">이전</button><span>'+(page+1)+' / '+(lastPage+1)+'</span><button type="button" data-page="1" '+(page>=lastPage?'disabled':'')+' aria-label="다음 24단계">다음</button></div><form id="stage-jump" class="stage-jump"><label for="stage-jump-input">완료한 단계로 이동</label><input id="stage-jump-input" type="number" inputmode="numeric" min="1" max="'+competition.unlocked+'" value="'+competition.unlocked+'" required><button type="submit">이동</button><p id="stage-jump-status" role="status"></p></form>';
+    const highest=LumiCompetitionProgress.summary(competition).highestLevel;
+    $('modal-content').innerHTML='<div class="competition-map-head"'+(lastPage===0&&!highest?' hidden':'')+'><strong>'+start+'–'+end+'단계</strong>'+(highest?'<span>'+highest+'단계까지 완료</span>':'')+'</div><div class="competition-stage-grid" data-count="'+(end-start+1)+'">'+Array.from({length:end-start+1},(_,i)=>{const id=start+i,r=competition.records[id],locked=id>competition.unlocked;return '<button type="button" data-level="'+id+'" '+(locked?'disabled':'')+' class="'+(id===(storedSession?.level||competition.unlocked)?'current':'')+'" aria-label="'+id+'단계, '+(locked?'잠김':r?'완료, 최고 '+r.score+'점':'도전 가능')+'"><strong>'+id+'</strong><small>'+(locked?icon('lock'):r?icon('check'):'도전')+'</small></button>';}).join('')+'</div><div class="competition-page"'+(lastPage===0?' hidden':'')+'><button type="button" data-page="-1" '+(!page?'disabled':'')+' aria-label="이전 24단계">이전</button><span>'+(page+1)+' / '+(lastPage+1)+'</span><button type="button" data-page="1" '+(page>=lastPage?'disabled':'')+' aria-label="다음 24단계">다음</button></div><form id="stage-jump"'+(competition.unlocked===1?' hidden':'')+' class="stage-jump"><label for="stage-jump-input">열린 단계</label><input id="stage-jump-input" type="number" inputmode="numeric" min="1" max="'+competition.unlocked+'" value="'+competition.unlocked+'" required><button type="submit">이동</button><p id="stage-jump-status" role="status"></p></form>';
     $('modal-content').querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>showModal('level',{id:Number(b.dataset.level)}));
-    $('modal-content').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>mapModal(page+Number(b.dataset.page)));
+    $('modal-content').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{
+      const direction=b.dataset.page;mapModal(page+Number(direction));
+      ($('modal-content').querySelector('[data-page="'+direction+'"]:not([disabled])')||$('modal-content').querySelector('[data-level]:not([disabled])'))?.focus({preventScroll:true});
+    });
     $('stage-jump').onsubmit=e=>{e.preventDefault();const id=Number($('stage-jump-input').value);if(!Number.isSafeInteger(id)||id<1||id>competition.unlocked){$('stage-jump-status').textContent='1부터 '+competition.unlocked+'단계까지 선택할 수 있어요.';return;}mapModal(Math.floor((id-1)/24));$('modal-content').querySelector('[data-level="'+id+'"]')?.focus();};
     modalButton('닫기',closeModal,true);
   }
-  function levelModal(id){
+  function levelModal(id,fromHome=false){
     if(!Number.isSafeInteger(id)||id<1||id>competition.unlocked){showModal('map');return;}
     const saved=storedSession?.level===id?storedSession:null;
     const def=saved?LumiCompetitionLevels.forState(saved.game):LumiCompetitionLevels.get(id),record=competition.records[id],replacing=Boolean(storedSession&&!saved&&hasCampaignProgress());
     const preview=saved?LumiCompetitionEngine.Game.fromState(saved.game).snapshot():new LumiCompetitionEngine.Game(def).snapshot();
-    modalHeader('단계 선택',id+'단계','idle',null);
-    $('modal-content').innerHTML='<div class="competition-level-preview">'+LumiHome.boardPreview(preview)+'</div><p>'+esc(def.instruction||def.subtitle||def.title||def.name)+'</p><p>'+esc(def.difficultyLabel||'일반')+' · '+(saved?'남은 이동 ':'이동 ')+preview.moves+'회'+(record?' · 최고 '+fmt(record.score)+'점':'')+'</p>'+(replacing?'<p class="save-note">'+storedSession.level+'단계가 진행 중이에요. 새 판을 시작하면 해당 판의 진행을 바꿔요. 완료 기록은 유지돼요.</p>':'');
-    modalButton(storedSession?.level===id?'이어서 하기':'이 단계 시작',()=>storedSession?.level===id?resumeCampaign():openGarden(id),true);
-    if(replacing)modalButton(storedSession.level+'단계 이어하기',resumeCampaign);
+    modalHeader(fromHome?'미리보기':'단계 선택',id+'단계','idle',null);
+    $('modal-content').innerHTML='<div class="competition-level-preview">'+LumiHome.boardPreview(preview)+'</div><p class="vp-mission">'+esc(LumiHome.describeStage(def))+'</p><p class="vp-stage-stats">'+esc(def.difficultyLabel==='적응'?'쉬움':def.difficultyLabel||'일반')+(saved&&hasCampaignProgress()?' · 남은 시간 ':' · 제한 시간 ')+LumiPlayStatus.formatDuration(LumiTimeLimit.remaining(profile,def,Boolean(saved)),{countdown:true})+' · 교환 '+preview.moves+'회'+(record?' · 최고 '+fmt(record.score)+'점':'')+'</p>'+(replacing?'<p class="save-note">'+storedSession.level+'단계의 진행 상황은 새 판을 시작하면 사라져요. 완료 기록은 유지돼요.</p>':'');
+    if(fromHome){modalButton(saved&&hasCampaignProgress()?'이어서 하기':'게임 시작',resumeCampaign,true);return;}
+    modalButton(saved?(hasCampaignProgress()?'이어서 하기':'게임 시작'):'이 단계 시작',()=>storedSession?.level===id?resumeCampaign():openGarden(id),true);
+    if(replacing)modalButton(storedSession.level+'단계 이어서 하기',resumeCampaign);
     modalButton('단계 선택',()=>showModal('map'));
   }
   function albumModal() {
@@ -1861,7 +1956,7 @@
       '<p class="bond-description">'+(bond.next===null?'모든 응원 혜택이 열렸어요. 오래오래 함께해요!':'다음 선물까지 '+fmt(bond.next-total)+' XP · 팡빛 모으기 + 단계 클리어로 모아요.')+'</p>'+
       '<div class="perk-ladder">'+LumiRewards.BONDS.map((b,i)=>'<div class="perk-step '+(i<bond.level?'unlocked':'')+' '+(i===bond.level-1?'current':'')+'"><span class="perk-level">'+(i<bond.level?icon('check'):icon('lock'))+'Lv.'+(i+1)+'</span><div><strong>'+esc(b.perkLabel)+'</strong><p>'+esc(b.perkDescription)+'</p><small>'+(b.at?fmt(b.at)+' XP':'우리의 첫 만남')+'</small></div></div>').join('')+'</div>'+
       '<p class="perk-note">캐릭터 혜택은 판을 시작할 때 정해져요. 플레이 중 친구를 바꾸거나 레벨이 오르면 다음 판부터 새 혜택이 적용돼요.'+(game?.scoringVersion===4?' 이번 판 응원과 클리어 XP는 '+esc(LumiArt.names[game.buddy.type])+'에게 전해요.':'')+'</p>'+
-      '<p class="save-note">'+(verified?'리그 친밀도 '+fmt(total)+' XP · 기존 온라인 판의 검증된 클리어와 주간 선물로 모아요.':'친구 친밀도 '+fmt(total)+' XP · 퍼즐을 풀고 단계를 완성하면 자라요.')+(verified&&local>total?'<br>추억은 '+fmt(local)+' XP, Lv.'+memoryBond.level+'까지 그대로 열려 있어요.':'')+'</p>'+memoryMarkup(type,memoryBond);
+      '<p class="save-note">'+(verified?'리그 친밀도 '+fmt(total)+' XP · 온라인 클리어와 주간 선물로 모아요.':'친구 친밀도 '+fmt(total)+' XP · 퍼즐을 풀고 단계를 완성하면 자라요.')+(verified&&local>total?'<br>추억은 '+fmt(local)+' XP, Lv.'+memoryBond.level+'까지 그대로 열려 있어요.':'')+'</p>'+memoryMarkup(type,memoryBond);
     $('relationship-friend').addEventListener('click',()=>showModal('character',{type:lore.relationship.with}));
     $('character-pop').addEventListener('click',()=>playCharacterLight(type,$('character-pop')));
     $('friend-greet').addEventListener('click',()=>greetFriend(type));
@@ -1874,13 +1969,15 @@
   function moreModal() {
     modalHeader('MORE TO EXPLORE','햇살밭 더 둘러보기','happy',null);
     $('modal-content').innerHTML='<p>퍼즐에 집중할 수 있도록 부가 메뉴를 이곳에 모았어요.</p>';
-    for(const [label,type] of [['이야기','storybook'],['놀이 방법','help'],['이번 약속','promise'],['환경 설정·계정 백업','settings']]) modalButton(label,()=>showModal(type));
+    for(const [label,type] of [['이야기','storybook'],['게임 방법','help'],['이번 약속','promise'],['환경 설정·계정 백업','settings']]) modalButton(label,()=>showModal(type));
     modalButton('게임으로 돌아가기',closeModal,true);
   }
   function backupModal(mode) {
     const exporting=mode==='backup-export';
-    modalHeader('ACCOUNT RECOVERY',exporting?'복구용 백업 만들기':'백업 파일에서 복원하기','idle',null);
+    modalHeader('ACCOUNT RECOVERY',exporting?'백업 파일 만들기':'백업 파일에서 복원하기','idle',null);
+    $('modal').classList.add('backup-modal');
     $('modal-content').innerHTML='<p>'+(exporting?'진행 기록과 랭킹 계정을 암호화하여 이 기기에 파일로 저장해요.':'백업 당시의 게임 기록으로 현재 기기 데이터를 교체합니다. 온라인 랭킹은 백업 계정의 소유권을 서버에서 검증해요.')+'</p>'+
+      '<p class="save-note">현재 연결된 계정과 기기 진행을 옮겨요. 따로 보관한 이전 계정 기록은 백업에 포함되지 않고 기존 기기에 남아 있어요.</p>'+
       '<p class="save-note">암호는 12자 이상이며 서버로 전송되지 않습니다. 암호 또는 백업 파일을 잃으면 이 방법으로 복구할 수 없어요.</p>'+
       '<label class="backup-field">복구 암호<input id="backup-password" type="password" minlength="12" autocomplete="new-password" placeholder="12자 이상 입력"></label>'+
       (exporting?'<label class="backup-field">암호 다시 입력<input id="backup-confirm" type="password" minlength="12" autocomplete="new-password" placeholder="암호 확인"></label>':'<label class="backup-field">암호화 백업 파일<input id="backup-file" type="file" accept=".json,application/json"></label>')+
@@ -1888,7 +1985,7 @@
     modalButton(exporting?'암호화 파일 저장':'복원 실행',async()=>{
       const pw=$('backup-password').value,status=$('backup-status');status.textContent='';
       if(pw.length<12){status.textContent='암호를 12자 이상 입력해 주세요.';return;}
-      if(exporting&&pw!==$('backup-confirm').value){status.textContent='확인 암호가 다릅니다.';return;}
+      if(exporting&&pw!==$('backup-confirm').value){status.textContent='입력한 암호가 서로 달라요.';return;}
       const file=!exporting?$('backup-file').files[0]:null;
       if(!exporting&&!file){status.textContent='백업 파일을 선택해 주세요.';return;}
       if(!exporting&&!confirm('현재 기기의 진행 기록과 계정이 백업 파일의 기록으로 교체됩니다. 계속할까요?'))return;
@@ -1896,11 +1993,11 @@
       if(exporting&&!persist()){status.textContent='현재 기록을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}
       backupBusy=true;$('modal-close').disabled=true;
       const buttons=[...$('modal-actions').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
-      status.textContent=exporting?'암호화 파일을 만들고 있어요.':'계정을 검증하고 복원하고 있어요.';
+      status.textContent=exporting?'암호화 파일을 만들고 있어요.':'계정을 확인하고 있어요.';
       try {
         const result=exporting?await LumiAccountBackup.create(pw):await LumiAccountBackup.restore(file,pw,ranking.baseUrl);
         status.textContent=exporting
-          ?result.destination==='share'?'공유 메뉴에서 저장을 선택했다면 해당 폴더를 확인하세요.':'백업 파일 저장을 요청했어요. 다운로드 폴더를 확인하세요.'
+          ?result.destination==='share'?'공유 메뉴에서 저장을 선택했다면 해당 폴더를 확인하세요.':'다운로드 폴더에서 백업 파일을 확인해 주세요.'
           :'복원 성공. 게임을 다시 불러옵니다.';
         if(!exporting){sessionInterrupted=true;location.reload();}
       }catch(error){status.textContent=error.message||'작업에 실패했어요. 현재 기록은 유지됩니다.';}
@@ -1914,21 +2011,25 @@
     $('modal-content').innerHTML='<div class="settings-list">'+
       '<label class="setting-row"><span><strong>배경 음악</strong></span><input class="switch" id="music-setting" type="checkbox" '+(settings.music?'checked':'')+' aria-label="배경 음악"></label>'+
       '<label class="setting-row"><span><strong>효과음</strong></span><input class="switch" id="sfx-setting" type="checkbox" '+(settings.sfx?'checked':'')+' aria-label="효과음"></label>'+
-      '<label class="setting-row"><span><strong>진동</strong><small>매치와 아이템 사용 시 진동</small></span><input class="switch" id="haptics-setting" type="checkbox" '+(settings.haptics?'checked':'')+' aria-label="진동"></label>'+
+      '<label class="setting-row"><span><strong>진동</strong></span><input class="switch" id="haptics-setting" type="checkbox" '+(settings.haptics?'checked':'')+' aria-label="진동"></label>'+
       '<label class="volume-row" for="volume-setting"><span>음량</span><input id="volume-setting" type="range" min="0" max="100" step="1" value="'+Math.round(settings.volume*100)+'" aria-label="음량"><output id="volume-value" for="volume-setting">'+Math.round(settings.volume*100)+'%</output></label></div>'+
-      '<details class="settings-storage"><summary>저장과 복원</summary><p class="save-note">진행 기록은 이 기기에 자동 저장돼요.<br>기기를 바꾸기 전 복구용 백업을 저장해 주세요.</p><div class="backup-actions"><button id="backup-export-button" type="button">복구용 백업 저장</button><button id="backup-import-button" type="button">백업에서 복원</button></div></details>';
+      '<details class="settings-storage"><summary>백업 및 복원</summary><p class="save-note">진행 기록은 이 기기에 자동 저장돼요.<br>기기를 바꾸기 전에 백업해 주세요.</p><div class="backup-actions"><button id="backup-export-button" type="button">백업 파일 만들기</button><button id="backup-import-button" type="button">백업에서 복원</button></div></details>';
     $('backup-export-button').addEventListener('click',()=>showModal('backup-export'));
     $('backup-import-button').addEventListener('click',()=>showModal('backup-import'));
-    if(legacySession){const old=document.createElement('button');old.type='button';old.className='secondary-button';old.textContent='이전 저장판 이어하기 · '+legacySession.level+'단계';old.onclick=async()=>{detachPlayClock();closeModal();setScreen('play',false);await startGarden(legacySession.level,legacySession);};$('modal-content').querySelector('.settings-storage').append(old);}
+    if(legacySession){const old=document.createElement('button');old.type='button';old.className='secondary-button';old.textContent='이전 게임 이어하기 · '+legacySession.level+'단계';old.onclick=async()=>{detachPlayClock();closeModal();setScreen('play',false);await startGarden(legacySession.level,legacySession);};$('modal-content').querySelector('.settings-storage').append(old);}
     $('music-setting').addEventListener('change',e=>{settings.music=e.target.checked;applyAudio();unlockAudio();persist();});
     $('sfx-setting').addEventListener('change',e=>{settings.sfx=e.target.checked;applyAudio();unlockAudio();if(settings.sfx)audio.play('button');persist();});
     $('volume-setting').addEventListener('input',e=>{settings.volume=Number(e.target.value)/100;audio.setVolume(settings.volume);$('volume-value').textContent=e.target.value+'%';});
-    $('volume-setting').addEventListener('change',persist);
+    $('volume-setting').addEventListener('change',()=>{
+      applyAudio();unlockAudio();
+      if(settings.sfx&&settings.volume>0)audio.play('button');
+      persist();
+    });
     $('haptics-setting').addEventListener('change',e=>{settings.haptics=e.target.checked;LumiMobile.setHaptics(settings.haptics);LumiMobile.feedback();persist();});
     modalButton('닫기',closeModal,true);
   }
 
-  $('v2-storage-retry').addEventListener('click',()=>{if(persist()){controls();toast('기기 기록을 저장했어요.');}});
+  $('v2-storage-retry').addEventListener('click',()=>{if(persist()){controls();}});
   $('v2-home-back').addEventListener('click',goHome);
   $('v2-nav').addEventListener('click',event=>{const button=event.target.closest('[data-v2-nav]');if(button)homeAct(button.dataset.v2Nav);});
   $('hint-button').addEventListener('click',showHint);
@@ -1949,7 +2050,7 @@
   $('blast-button').addEventListener('click',()=>{
     if(sessionInterrupted || busy || modalType || mode!=='campaign' || blasts<1 || gameEnded() || !sessionGuard.canWrite() || !hasTimeToAct())return;
     clearHints();view.select(null);selectedItem=null;blastMode=!blastMode;controls();setHint();audio.play('select');
-    if(blastMode)toast(isCompetition()?'부술 한 칸을 골라 주세요.':'폭탄을 사용할 칸을 골라 주세요.');
+
   });
   for(const id of ['ranking-button','header-ranking'])$(id).addEventListener('click',()=>showModal('ranking'));
   $('rank-mode').addEventListener('click',()=>showModal(mode==='duel'?'duel-rules':mode==='daily'?'daily-info':'ranking'));
@@ -1960,6 +2061,7 @@
   $('promise-button').addEventListener('click',()=>showModal('promise'));
   $('attendance-button').addEventListener('click',()=>showModal('cult-attendance'));
   $('settings-button').addEventListener('click',()=>showModal('settings'));
+  $('brand-button').insertAdjacentHTML('beforeend','<span class="vp-mini-logo" aria-hidden="true">'+LumiHome.compactMark()+'</span>');
   $('brand-button').addEventListener('click',goHome);
   for(const id of ['stars-button','map-button'])$(id).addEventListener('click',()=>showModal('map'));
   $('stage-map-button').addEventListener('click',()=>showModal(mode==='duel'?'competition':mode==='daily'?'daily-info':'map'));
@@ -1970,8 +2072,15 @@
     pulse($('friend-card'));
   });
   $('sound-button').addEventListener('click',()=>{
-    const enabled=settings.music || settings.sfx;settings.music=!enabled;settings.sfx=!enabled;
-    applyAudio();unlockAudio();persist();if(!enabled)audio.play('button');
+    const enabled=settings.volume>0 && (settings.music||settings.sfx);
+    if(enabled){
+      audibleMix={music:settings.music,sfx:settings.sfx};
+      settings.music=false;settings.sfx=false;
+    }else{
+      if(settings.volume<=0)settings.volume=.55;
+      if(!settings.music&&!settings.sfx)Object.assign(settings,audibleMix||{music:true,sfx:true});
+    }
+    applyAudio();unlockAudio();persist();if(!enabled&&settings.sfx)audio.play('button');
   });
   $('modal-close').addEventListener('click',closeModal);
   $('modal-backdrop').addEventListener('click',e=>{if(e.target===$('modal-backdrop'))closeModal();});
@@ -2015,11 +2124,11 @@
   });
   retryRankings();
   window.LumiEntry?.stage('screen');
-  if(!competition.nickname&&ranking.getIdentity())competition.nickname=ranking.getIdentity().nickname;
+  if(ranking.getIdentity()?.nickname)competition.nickname=ranking.getIdentity().nickname;
   if(ranking.getIdentity())competition.onboarded=true;
   await startGarden(storedSession?.level || competition.unlocked,storedSession,{silent:true});
   if(!sessionInterrupted&&!modalType)setScreen('home',false);
-  if(!sessionInterrupted&&!competition.onboarded)showModal('cult-profile');
+  if(!sessionInterrupted&&!hasNickname())showModal('cult-profile');
   if(!sessionInterrupted){
     appReady=true;window.LumiEntry?.complete();tickPlayClock();
     if(initial.recoveryNotice){

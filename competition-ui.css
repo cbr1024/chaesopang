@@ -34,7 +34,7 @@ body[data-v2-screen]:not([data-v2-screen="play"]) .app-shell{
 .v2-home-back .icon{width:22px;height:22px}
 #v2-home{max-width:none}
 #v2-nav{
-  width:calc(100% + 32px);max-width:none;align-self:center;
+  width:calc(100% + max(0px,32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-width:none;align-self:center;
   grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
   height:64px;min-height:64px;margin:0;padding:5px 10px 4px;
   border:0;border-top:1px solid #e1e6ee;border-radius:0;
@@ -164,7 +164,7 @@ body[data-v2-screen="garden"] .cult-garden-heading h1{color:#243447}
 }
 @media(max-width:359px){
   body[data-v2-screen]:not([data-v2-screen="play"]) .app-shell{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
-  #v2-nav{width:calc(100% + 24px)}
+  #v2-nav{width:calc(100% + max(0px,24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))}
   .simple-page-heading{padding:10px 0}
   .simple-page-heading h1{font-size:25px}
   .ranking-kind{margin-bottom:2px}
@@ -226,3 +226,7 @@ body[data-v2-screen="play"][data-v2-mode="campaign"] .mission-goals::before{cont
 .onl-rank-error>.onl-secondary{min-height:44px;color:#315dba}
 
 .online-duel-screen[data-online-view="game"] .onl-scoreboard{position:sticky;top:0;z-index:12;background:#fff}
+/* Only show result messages that need attention or contain a rank. */
+.modal .v2-result-save:empty,.modal #duel-save-status:empty,.modal .save-note:empty,.modal .competition-result-caption:empty,#result-ranking[hidden],#ranking-competition[hidden],#ranking-reset:empty { display:none!important }
+.simple-result #result-ranking:not([hidden]) { justify-content:center; text-align:center }
+.simple-result #result-ranking[data-state="error"] { text-align:left }

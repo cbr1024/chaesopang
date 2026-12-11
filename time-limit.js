@@ -13,6 +13,20 @@
   const validElapsed=value=>Number.isSafeInteger(value)&&value>=0&&value<=MAX_LIMIT_MS;
   const limitValue=value=>validLimit(value)?value:DEFAULT_LIMIT_MS;
 
+  // Each ten-stage band trims five seconds. Later puzzles keep the
+  // 75-second base and allow extra time for each obstacle on the board.
+  function stageLimitMs(definition){
+    const level=Math.max(1,Number(definition?.id)||1);
+    const extra=level>100?Math.min(4,Math.max(0,Number(definition?.design?.obstacleCount)||0))*5:0;
+    return (120-5*Math.min(9,Math.floor((level-1)/10))+extra)*1000;
+  }
+  function remaining(profile,def,continuing){
+    const key='competition:'+def.id;
+    const saved=continuing?profile.playTimes?.competition:null;
+    const clock=restore(saved,key,{limitMs:stageLimitMs(def)});
+    return Math.max(0,clock.limitMs-clock.elapsedMs);
+  }
+
   function restore(saved,key,options={}){
     if(typeof key!=='string'||!key.length||key.length>160)throw new TypeError('A time limit needs a round key.');
     const limitMs=limitValue(options?.limitMs);
@@ -40,5 +54,5 @@
       ariaText:expired?'시간이 끝났어요':'남은 시간 '+duration});
   }
 
-  return Object.freeze({DEFAULT_LIMIT_MS,WARNING_MS,CRITICAL_MS,MAX_LIMIT_MS,restore,status});
+  return Object.freeze({DEFAULT_LIMIT_MS,WARNING_MS,CRITICAL_MS,MAX_LIMIT_MS,stageLimitMs,remaining,restore,status});
 });

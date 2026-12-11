@@ -144,3 +144,96 @@
     if(root.ResizeObserver){fitObserver=new root.ResizeObserver(fit);const game=document.querySelector('.game');if(game)fitObserver.observe(game);}
   });
 })(window);
+
+/* Android's app-private DATA directory survives WebView cache eviction.
+ * Keep two generations, separate from credentials and shared backup files.
+ * The synchronous commit stays authoritative on every platform. */
+(function (root) {
+  'use strict';
+  const cap = root.Capacitor;
+  if (!root.LumiMobile?.native || root.LumiToss || !cap) return;
+  const names = ['veggiepang-play-0.json', 'veggiepang-play-1.json'];
+  const directory = 'DATA', encoding = 'utf8';
+  let files, previous = null, version = 0, pending = null, writing = null, initialized = false;
+  const commitAllowed = () => (!root.LumiSession?.current || root.LumiSession.current.canWrite()) &&
+    root.localStorage.getItem(root.LumiProgress.RESTORE_KEY) === null;
+  function ownerId() {
+    const raw = root.localStorage.getItem('lumi.ranking.identity.v1');
+    if (!raw) return null;
+    return JSON.parse(raw)?.player?.id ?? null;
+  }
+  function same(a,b) { return a && b && a.owner === b.owner && a.data === b.data; }
+  async function writePending() {
+    while (pending) {
+      const item = pending;
+      pending = null;
+      if (same(previous,item)) continue;
+      if (!commitAllowed() || root.localStorage.getItem(root.LumiProgress.KEY) !== item.data) continue;
+      const next = version + 1;
+      const path = names[next % names.length];
+      const data = JSON.stringify({format:1, sequence:next, ...item});
+      // Never replace the previous slot until the other one reads back intact.
+      await files.writeFile({path, directory, encoding, data});
+      const check = await files.readFile({path, directory, encoding});
+      if (check.data !== data) throw Error('저장한 기록을 확인하지 못했어요.');
+      previous = item;
+      version = next;
+    }
+  }
+  function queue(data) {
+    if (!initialized || !data) return;
+    try {
+      const item = {data,owner:ownerId()};
+      if (!writing && same(previous,item)) return;
+      pending = item;
+      if (!writing) {
+        writing = writePending().catch(() => {
+          // The normal WebView commit is still intact. Retry on the next save.
+          root.dispatchEvent(new root.CustomEvent('lumi:device-write-error'));
+        }).finally(() => { writing = null; if (pending) queue(pending.data); });
+      }
+      return writing;
+    } catch { /* A mirror failure cannot undo a committed WebView save. */ }
+  }
+  async function prepare() {
+    const progress = root.LumiProgress;
+    const local = root.localStorage;
+    const missing = () => local.getItem(progress.KEY) === null && local.getItem(progress.PREVIOUS_KEY) === null;
+    try {
+      files = cap.Plugins?.Filesystem || cap.registerPlugin?.('Filesystem');
+      if (!files?.readdir || !files?.readFile || !files?.writeFile) throw Error('Filesystem unavailable');
+      const {files:entries} = await files.readdir({path:'',directory});
+      const present = names.filter(name => entries.some(e => e.name === name));
+      const valid = [];
+      for (const path of present) {
+        const result = await files.readFile({path,directory,encoding});
+        let item;
+        try { item = JSON.parse(result.data); } catch { continue; }
+        if (item?.format > 1) throw Error('Unsupported device record');
+        if (item?.format !== 1 || !Number.isSafeInteger(item.sequence) || item.sequence < 1 ||
+            names[item.sequence % 2] !== path || typeof item.data !== 'string') continue;
+        let payload;
+        try { payload = JSON.parse(item.data); } catch { continue; }
+        const state = progress.inspectEnvelope(payload);
+        if (state.unsupported) throw Error('Unsupported device save');
+        if (state.valid) valid.push(item);
+      }
+      const latest = valid.sort((a,b) => b.sequence - a.sequence)[0];
+      if (latest) {
+        previous = latest;
+        version = latest.sequence;
+        if (missing()) {
+          const owner = ownerId();
+          if (!commitAllowed() || owner != null && latest.owner !== owner) throw Error('Owner changed');
+          local.setItem(progress.KEY,latest.data);
+          if (local.getItem(progress.KEY) !== latest.data) throw Error('Could not recover progress');
+        }
+      } else if (present.length && missing()) throw Error('Unreadable device records');
+      initialized = true;
+    } catch {
+      if (missing()) throw Error('기기에서 기록을 불러올 수 없어요. 저장 공간을 확인하고 다시 시도해 주세요.');
+      root.dispatchEvent(new root.CustomEvent('lumi:device-write-error'));
+    }
+  }
+  root.LumiDeviceProgress = Object.freeze({prepare,queue});
+})(window);

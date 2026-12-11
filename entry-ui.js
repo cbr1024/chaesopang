@@ -4,11 +4,13 @@
   const doc=root.document;
   const $=id=>doc.getElementById(id);
   const stages=['assets','records','screen'];
-  const labels={assets:'게임 파일을 준비하고 있어요',records:'저장한 기록을 확인하고 있어요',screen:'친구들과 화면을 준비하고 있어요'};
+  const labels={assets:'게임을 불러오는 중',records:'기록을 불러오는 중',screen:'퍼즐을 준비하는 중'};
+  const progress={assets:12,records:48,screen:82};
+  let prepared=false;
   let phase='assets',finished=false,failed=false,pendingAlert=null;
   const bootstrap=root.LumiEntryBootstrap;
   const startedAt=bootstrap?.startedAt??root.performance.now();
-  const minimumVisibleMs=700;
+  const minimumVisibleMs=900;
   const live=()=>!finished;
   const frame=callback=>typeof root.requestAnimationFrame==='function'?root.requestAnimationFrame(callback):root.setTimeout(callback,0);
   function paint(){
@@ -17,6 +19,12 @@
     screen.dataset.state=failed?'error':'loading';
     screen.setAttribute('aria-busy',String(!finished&&!failed));
     if(!failed&&$('startup-step'))$('startup-step').textContent=labels[phase];
+    const indicator=$('startup-spinner'), fill=$('startup-fill');
+    if(fill && indicator){
+      const percent=prepared?100:progress[phase];
+      indicator.setAttribute('aria-valuenow',String(percent));
+      fill.style.width=percent+'%';
+    }
     const index=stages.indexOf(phase);
     for(const node of screen.querySelectorAll('[data-startup-stage]')){
       const order=stages.indexOf(node.dataset.startupStage);
@@ -46,7 +54,11 @@
     // Give the app's saved-record preparation a brief, recognizable first screen.
     // Slow preparation is never cut short and errors keep their retry screen.
     const remaining=Math.max(0,minimumVisibleMs-(root.performance.now()-startedAt));
-    root.setTimeout(()=>frame(()=>frame(()=>{if(!failed&&!finished)hide(true);})),remaining);
+    root.setTimeout(()=>frame(()=>{
+      if(failed||finished)return;
+      prepared=true;paint();
+      root.setTimeout(()=>frame(()=>{if(!failed&&!finished)hide(true);}),380);
+    }),Math.max(0,remaining-380));
   }
   function handoff(){
     if(pendingAlert)dismissAlert(false);

@@ -6,9 +6,11 @@ window.LumiConfig = Object.freeze({
   "rankingTimeout": 6000,
   "ruleset": "lumi-f77b38bcf45aad26a7dc69b4",
   "campaignRuleset": "lumi-938a24807368aa4bbfe505e9",
-  "competitionRuleset": "lumi-39a69ae976670de263f34161",
+  "competitionRuleset": "lumi-8b9f4e6ab1651d219f1ca13f",
   "competitionLegacyRuleset": "lumi-49a42344390c36259b7cbd50",
+  "competitionPreviousRuleset": "lumi-39a69ae976670de263f34161",
   "competitionRulesets": [
+    "lumi-8b9f4e6ab1651d219f1ca13f",
     "lumi-39a69ae976670de263f34161",
     "lumi-49a42344390c36259b7cbd50"
   ],

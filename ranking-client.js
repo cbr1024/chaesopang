@@ -9,8 +9,13 @@
   const rewards = typeof module === 'object' && module.exports ? require('./rewards.js') : root.LumiRewards;
   const COMPETITION='competition-v1', COMPETITION_REVISION='competition-ranking-1';
   const COMPETITION_LEGACY_RULESET='lumi-49a42344390c36259b7cbd50';
+  const COMPETITION_PREVIOUS_RULESET='lumi-39a69ae976670de263f34161';
+  const COMPETITION_HISTORICAL_RULESETS=Object.freeze([COMPETITION_LEGACY_RULESET,COMPETITION_PREVIOUS_RULESET]);
   const competitionApi=typeof module==='object'&&module.exports?require('./engine-competition.js'):root.LumiCompetitionEngine;
-  const competitionStateVersion=competitionApi?.STATE_VERSION||5;
+  const competitionStateVersion=competitionApi?.STATE_VERSION||7;
+  const competitionStateVersions=competitionApi?.SUPPORTED_STATE_VERSIONS||Object.freeze([5,6,7]);
+  const competitionLayoutRevisions=competitionApi?.LAYOUT_REVISIONS||Object.freeze(['competition-v2','competition-v3']);
+  const futureCompetitionLayout=state=>typeof state?.layoutRevision==='string'&&!competitionLayoutRevisions.includes(state.layoutRevision);
   const CAMPAIGN = 'campaign-v2', CAMPAIGN_REVISION = 'campaign-current-2', MAX_CAMPAIGN_ACTIONS = 1024;
   const campaignApi=typeof module==='object'&&module.exports?require('./engine-v2.js'):root.LumiEngineV2;
   const campaignRevisions=[campaignApi?.REVISION,campaignApi?.FUN_REVISION,campaignApi?.CULTIVATION_REVISION].filter(Boolean);
@@ -82,7 +87,7 @@
       this.campaignRuleset = options.campaignRuleset ?? root.LumiConfig?.campaignRuleset ?? null;
       this.competitionRuleset=options.competitionRuleset??root.LumiConfig?.competitionRuleset??null;
       const compatible=options.competitionRulesets??root.LumiConfig?.competitionRulesets;
-      this.competitionRulesets=Object.freeze([...new Set([this.competitionRuleset,...(Array.isArray(compatible)?compatible.filter(value=>value===COMPETITION_LEGACY_RULESET):[])])].filter(value=>typeof value==='string'&&/^lumi-[a-f0-9]{24}$/.test(value)));
+      this.competitionRulesets=Object.freeze([...new Set([this.competitionRuleset,...(Array.isArray(compatible)?compatible.filter(value=>COMPETITION_HISTORICAL_RULESETS.includes(value)):[])])].filter(value=>typeof value==='string'&&/^lumi-[a-f0-9]{24}$/.test(value)));
       this.duelRuleset = options.duelRuleset ?? root.LumiConfig?.duelRuleset ?? null;
       this._writeGuard = options.writeGuard || null;
       this._baselines = new Map();
@@ -292,12 +297,13 @@
           const newer = value => Number.isSafeInteger(value) && value > 1;
           const futureEntry = value => {
             if (!record(value)) return false;
-            if (integer(value.version, competitionRun(value.run)?3:2) || integer(value.run?.version, competitionRun(value.run)?4:campaignRun(value.run)?3:2) || value.run?.gameplay && !['legacy',CAMPAIGN,COMPETITION].includes(value.run.gameplay) ||
+            if (integer(value.version, competitionRun(value.run)?4:2) || integer(value.run?.version, competitionRun(value.run)?4:campaignRun(value.run)?3:2) || value.run?.gameplay && !['legacy',CAMPAIGN,COMPETITION].includes(value.run.gameplay) ||
                 integer(value.run?.options?.scoringVersion, rewards.SCORING_VERSION + 1) ||
+                competitionRun(value.run)&&futureCompetitionLayout(value.run.options) ||
                 typeof value.run?.options?.gameplay==='string'&&!['legacy',CAMPAIGN,COMPETITION].includes(value.run.options.gameplay) ||
                 competitionRun(value.run)&&typeof value.run.levelRevision==='string'&&value.run.levelRevision!==COMPETITION_REVISION) return true;
             if (typeof value.checkpoint !== 'string') return false;
-            try { const saved = JSON.parse(value.checkpoint); return integer(saved?.version, competitionRun(value.run)?competitionStateVersion+1:campaignRun(value.run)?5:4) || integer(saved?.scoringVersion, rewards.SCORING_VERSION + 1) || [5,competitionStateVersion].includes(saved?.version)&&typeof saved.rulesRevision==='string'&&saved.rulesRevision!==COMPETITION || saved?.version===4&&typeof saved.rulesRevision==='string'&&campaignRevisions.length>0&&!campaignRevisions.includes(saved.rulesRevision); }
+            try { const saved = JSON.parse(value.checkpoint); return integer(saved?.version, competitionRun(value.run)?competitionStateVersion+1:campaignRun(value.run)?5:4) || integer(saved?.scoringVersion, rewards.SCORING_VERSION + 1) || competitionRun(value.run)&&futureCompetitionLayout(saved) || competitionStateVersions.includes(saved?.version)&&typeof saved.rulesRevision==='string'&&saved.rulesRevision!==COMPETITION || saved?.version===4&&typeof saved.rulesRevision==='string'&&campaignRevisions.length>0&&!campaignRevisions.includes(saved.rulesRevision); }
             catch { return false; }
           };
           let unsupported = newer(parsed.identity?.version) || [parsed.current, ...parsed.pending, ...(Array.isArray(parsed.suspended)?parsed.suspended:[])].some(futureEntry);
@@ -320,13 +326,13 @@
               let checkpoint;
               try { checkpoint = JSON.parse(value.checkpoint); } catch { return false; }
               if (!record(checkpoint)) return false;
-              if (integer(checkpoint.version, competitionRun(run)?competitionStateVersion+1:campaignRun(run)?5:4) || integer(checkpoint.scoringVersion, rewards.SCORING_VERSION + 1)) {
+              if (integer(checkpoint.version, competitionRun(run)?competitionStateVersion+1:campaignRun(run)?5:4) || integer(checkpoint.scoringVersion, rewards.SCORING_VERSION + 1) || competitionRun(run)&&futureCompetitionLayout(checkpoint)) {
                 unsupported = true; return false;
               }
               const Game = competitionRun(run)?this._CompetitionGame:campaignRun(run) ? this._CampaignGame : this._Game || (typeof module === 'object' && module.exports ? require('./engine.js').Game : null);
               try {
                 if (Game) Game.fromState(checkpoint);
-                else if (!(competitionRun(run)?[5,competitionStateVersion]:campaignRun(run) ? [4] : [2, 3]).includes(checkpoint.version)) return false;
+                else if (!(competitionRun(run)?competitionStateVersions:campaignRun(run) ? [4] : [2, 3]).includes(checkpoint.version)) return false;
               } catch { return false; }
             }
             return true;
@@ -397,11 +403,13 @@
         this._assertWritable();
         if (!this._storage) throw new Error('No storage');
         this._state.identity = clone(this._identity);
-        // Old cached apps protect newer journal entries even when the first
-        // twenty stages share state schema 5. Preserve their new-rule trace.
+        // Queued completions have no board checkpoint. Version their journal
+        // entries too so an older cached app cannot rewrite an unknown trace.
         for (const entry of [this._state.current, ...this._state.pending, ...this._state.suspended]) {
           if (campaignRun(entry?.run) && (entry.run.version === undefined || entry.run.version === 1)) entry.run.version = 2;
-          if (competitionRun(entry?.run) && entry.run.ruleset===this.competitionRuleset && entry.run.ruleset!==COMPETITION_LEGACY_RULESET) entry.version=2;
+          if (competitionRun(entry?.run) && this.competitionRulesets.includes(entry.run.ruleset) && entry.run.ruleset!==COMPETITION_LEGACY_RULESET) {
+            entry.version=entry.run.options?.layoutRevision==='competition-v3'?3:2;
+          }
         }
         const serialized = JSON.stringify(this._state);
         this._storage.setItem(STATE_KEY, serialized);

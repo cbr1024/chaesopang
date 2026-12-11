@@ -84,7 +84,7 @@
     // Only a completed game is shown as 100%; 99.9% must not round up early.
     const complete=totalGoals>0&&completedGoals===totalGoals&&snapshot.won===true;
     const percent=complete?100:Math.min(99,Math.floor(ratio*100));
-    const label='목표 진행',text=percent+'%';
+    const label='달성률',text=percent+'%';
     const detail=!totalGoals?'목표를 준비하고 있어요':complete?'목표 달성':completedGoals+'/'+totalGoals+' 목표 완료';
     return {kind:'goals',label,text,detail,percent,ratio,complete,completedGoals,totalGoals,goals,
       ariaText:label+' '+percent+'%, '+detail};

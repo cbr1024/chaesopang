@@ -1,5 +1,5 @@
 /* VeggiePang competition engine — separate, deterministic score rules.
- * State schema 5 remains replay-compatible; schema 6 adds stateful obstacles. */
+ * State schemas 5/6 retain their published rules; schema 7 adds the paced campaign. */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
   const api = factory(node ? require('./rewards.js') : root.LumiRewards);
@@ -16,9 +16,11 @@
   const color = tile => tile && tile.kind!=='delivery' && tile.special !== 'rainbow' ? tile.type : null;
   const copyBoard = board => board.map(row => row.map(cloneTile));
 
-  const STATE_VERSION = 6;
+  const STATE_VERSION = 7;
+  const PREVIOUS_STATE_VERSION = 6;
   const LEGACY_STATE_VERSION = 5;
-  const isState=data=>Boolean(data&&[LEGACY_STATE_VERSION,STATE_VERSION].includes(data.version)&&data.rulesRevision==='competition-v1');
+  const SUPPORTED_STATE_VERSIONS=Object.freeze([LEGACY_STATE_VERSION,PREVIOUS_STATE_VERSION,STATE_VERSION]);
+  const isState=data=>Boolean(data&&SUPPORTED_STATE_VERSIONS.includes(data.version)&&data.rulesRevision==='competition-v1');
   const SPECIALS = [null, 'row', 'col', 'bomb', 'rainbow'];
   const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 
@@ -61,11 +63,20 @@
   const ITEM_IDS=Object.freeze([]);
   const TOOL_LIMITS=Object.freeze({shuffle:2,blast:2});
   const copyMask=grid=>grid.map(row=>row.slice());
-  const LAYOUT_REVISION='competition-v2';
+  const LAYOUT_REVISION='competition-v3',PREVIOUS_LAYOUT_REVISION='competition-v2';
+  const LAYOUT_REVISIONS=Object.freeze([PREVIOUS_LAYOUT_REVISION,LAYOUT_REVISION]);
+  const advancedLayout=revision=>LAYOUT_REVISIONS.includes(revision);
+  const stateVersionForLayout=revision=>revision===undefined?LEGACY_STATE_VERSION:revision===PREVIOUS_LAYOUT_REVISION?PREVIOUS_STATE_VERSION:revision===LAYOUT_REVISION?STATE_VERSION:null;
+  const MAX_OBSTACLES=4;
   const copyBlocker=value=>value?{kind:'crate',hp:value.hp,...(value.color!==undefined?{color:value.color}:{}),...(value.release!==undefined?{release:value.release}:{}),...(value.charge!==undefined?{charge:value.charge}:{}),...(value.contents!==undefined?{contents:value.contents}:{})}:null;
   const copyBlockers=grid=>grid.map(row=>row.map(copyBlocker));
   const blockerCount=grid=>grid.flat().filter(Boolean).length;
   const latentFrostCount=grid=>grid.flat().filter(crate=>crate?.contents==='frost').length;
+  // Count objects, not occupied cells: a covered floor and its crate each use
+  // one place, as does frost still inside a crate. Layers are one obstacle.
+  const obstacleCount=(buds,terrain,traps,blockers,delivery)=>buds.flat().filter(Boolean).length+
+    terrain.flat().filter(Boolean).length+countTraps(traps)+blockerCount(blockers)+
+    delivery.filter(piece=>!piece.delivered).length+latentFrostCount(blockers);
   const goalTerrainCounts=(terrain,blockers,revision=REVISION)=>{const result=terrainCounts(terrain,revision);result.frost+=latentFrostCount(blockers);return result;};
   function normalizeMask(value,rows,cols){
     if(value===undefined)return Array.from({length:rows},()=>Array(cols).fill(true));
@@ -218,7 +229,7 @@
       if (![this.rows, this.cols].every(n => Number.isInteger(n) && n >= 3 && n <= 12)) throw new RangeError('Board dimensions must be integers from 3 to 12.');
       if (!Number.isInteger(this.types) || this.types < 3 || this.types > 12) throw new RangeError('Use 3–12 tile types.');
       this.layoutRevision=options.layoutRevision;
-      if(this.layoutRevision!==undefined&&this.layoutRevision!==LAYOUT_REVISION)throw new TypeError('Unknown competition content revision');
+      if(this.layoutRevision!==undefined&&!advancedLayout(this.layoutRevision))throw new TypeError('Unknown competition content revision');
       this.level=options.id??options.level??1;
       if(!integer(this.level,1,1000000))throw new RangeError('Invalid competition level');
       this.mask=normalizeMask(options.mask,this.rows,this.cols);
@@ -231,7 +242,7 @@
       this.initialMoves = this.moves;
       this.scoringVersion = options.scoringVersion ?? Rewards.SCORING_VERSION;
       if (this.scoringVersion!==Rewards.SCORING_VERSION) throw new TypeError('Unsupported V2 scoring version.');
-      this._schemaVersion = this.layoutRevision===LAYOUT_REVISION ? STATE_VERSION : LEGACY_STATE_VERSION;
+      this._schemaVersion = stateVersionForLayout(this.layoutRevision);
       this.buddy = Rewards.normalizeBuddy(this.scoringVersion === 2 ? undefined : options.buddy);
       if (this.buddy.type!==0||this.buddy.tier!==1) throw new TypeError('Competition uses identical neutral scoring.');
       this.perks = Rewards.perks(this.buddy, this.target);
@@ -295,7 +306,7 @@
       for(let r=0;r<this.rows;r++)for(let c=0;c<this.cols;c++){
         if(!this.mask[r][c]&&(this.buds[r][c]||this.terrain[r][c]||this.traps[r][c]||this.blockers[r][c]))throw new TypeError('An absent cell cannot contain a goal or obstacle');
         if(!this.mask[r][c]&&(this._initialBuds[r][c]||this._initialTerrain[r][c]||this._initialTraps[r][c]||this._initialBlockers[r][c]))throw new TypeError('Initial goals require playable cells');
-        const advanced=this.layoutRevision===LAYOUT_REVISION,initial=this._initialBlockers[r][c];
+        const advanced=advancedLayout(this.layoutRevision),initial=this._initialBlockers[r][c];
         if(initial&&(this._initialTerrain[r][c]||!advanced&&this._initialBuds[r][c]||this._initialTraps[r][c]))throw new TypeError('A solid blocker cannot overlap another goal');
         for(const crate of [initial,this.blockers[r][c]])if(crate){
           if(!advanced&&(crate.hp>2||crate.color!==undefined||crate.release!==undefined||crate.charge!==undefined||crate.contents!==undefined))throw new TypeError('Advanced blockers require the current layout revision');
@@ -306,10 +317,15 @@
         if(this.mask[r][c]&&!this.blockers[r][c])available++;
       }
       if(available<6)throw new RangeError('Too few available cells');
-      if(this.layoutRevision===LAYOUT_REVISION&&this._initialTerrain.flat().filter(t=>t?.kind==='frost').length+latentFrostCount(this._initialBlockers)>Math.floor(this.rows*this.cols/4))throw new RangeError('Too many future frozen cells');
+      if(advancedLayout(this.layoutRevision)&&this._initialTerrain.flat().filter(t=>t?.kind==='frost').length+latentFrostCount(this._initialBlockers)>Math.floor(this.rows*this.cols/4))throw new RangeError('Too many future frozen cells');
       for(const piece of this._initialDelivery){
         if(!this._inside(piece)||this._initialBlockers[piece.r][piece.c]||this._initialTerrain[piece.r][piece.c])throw new TypeError('A delivery piece needs an open starting cell');
-        if(!this.deliveryExits.some(exit=>exit.c===piece.c&&exit.r>piece.r&&Array.from({length:exit.r-piece.r+1},(_,i)=>{const r=piece.r+i;return this.mask[r][piece.c]&&(this.layoutRevision===LAYOUT_REVISION||!this._initialBlockers[r][piece.c]&&this._initialTerrain[r][piece.c]?.kind!=='frost');}).every(Boolean)))throw new TypeError('A delivery piece needs a continuous open exit path');
+        if(!this.deliveryExits.some(exit=>exit.c===piece.c&&exit.r>piece.r&&Array.from({length:exit.r-piece.r+1},(_,i)=>{const r=piece.r+i;return this.mask[r][piece.c]&&(advancedLayout(this.layoutRevision)||!this._initialBlockers[r][piece.c]&&this._initialTerrain[r][piece.c]?.kind!=='frost');}).every(Boolean)))throw new TypeError('A delivery piece needs a continuous open exit path');
+      }
+      if(this.layoutRevision===LAYOUT_REVISION){
+        const initial=obstacleCount(this._initialBuds,this._initialTerrain,this._initialTraps,this._initialBlockers,this._initialDelivery);
+        const current=obstacleCount(this.buds,this.terrain,this.traps,this.blockers,this.delivery);
+        if(initial>MAX_OBSTACLES||current>MAX_OBSTACLES)throw new RangeError('A paced campaign board may contain at most four obstacles, including covered and latent obstacles');
       }
     }
     _placeDelivery(){
@@ -389,7 +405,7 @@
         seed: this.seed, rngState: this._random.getState(), uid: this._uid
       };
       // Competition saves never reinterpret a campaign checkpoint.
-      if ([STATE_VERSION,LEGACY_STATE_VERSION].includes(this._schemaVersion)) Object.assign(data, {
+      if (SUPPORTED_STATE_VERSIONS.includes(this._schemaVersion)) Object.assign(data, {
         scoringVersion: this.scoringVersion, buddy: { ...this.buddy },
         scoreBreakdown: { ...this._scoreParts }
       });
@@ -400,7 +416,7 @@
 
     static fromState(data) {
       const fail=message=>{throw new TypeError(`Invalid competition save: ${message}`);};
-      if(!data||typeof data!=='object'||Array.isArray(data)||!isState(data)||(data.version===STATE_VERSION)!==(data.layoutRevision===LAYOUT_REVISION))fail('unsupported version');
+      if(!data||typeof data!=='object'||Array.isArray(data)||!isState(data)||data.version!==stateVersionForLayout(data.layoutRevision))fail('unsupported version');
       if(!integer(data.rows,3,12)||!integer(data.cols,3,12)||!integer(data.types,3,12)||!integer(data.level,1,1000000))fail('dimensions/level');
       if(!integer(data.initialMoves,0,10000)||!integer(data.moves,0,data.initialMoves)||!integer(data.target,1,1000000000000))fail('moves/target');
       if(!integer(data.score,0,Number.MAX_SAFE_INTEGER)||!integer(data.combo,0,65)||!integer(data.uid,1,1000000000))fail('score/counter');
@@ -414,7 +430,7 @@
       if(game.scoringVersion!==Rewards.SCORING_VERSION)fail('scoring version');
       if(!data.buddy||data.buddy.type!==0||data.buddy.tier!==1)fail('neutral scoring');
       game.buddy=Rewards.normalizeBuddy(data.buddy);game.perks=Rewards.perks(game.buddy,game.target);
-      if(data.layoutRevision!==undefined&&data.layoutRevision!==LAYOUT_REVISION)fail('content revision');
+      if(data.layoutRevision!==undefined&&!advancedLayout(data.layoutRevision))fail('content revision');
       game.layoutRevision=data.layoutRevision;
       game.mask=normalizeMask(data.mask,game.rows,game.cols);
       if(!Array.isArray(data.mask))fail('missing playable mask');
@@ -447,14 +463,14 @@
       for(let r=0;r<game.rows;r++)for(let c=0;c<game.cols;c++){
         const initialBlocker=game._initialBlockers[r][c],blocker=game.blockers[r][c];
         const initial=game._initialTerrain[r][c],current=game.terrain[r][c];
-        const emergedFrost=game.layoutRevision===LAYOUT_REVISION&&initialBlocker?.contents==='frost'&&!blocker;
+        const emergedFrost=advancedLayout(game.layoutRevision)&&initialBlocker?.contents==='frost'&&!blocker;
         const expectedTerrain=initial||(emergedFrost?{kind:'frost',hp:1}:null);
         if(current&&(!expectedTerrain||expectedTerrain.kind!==current.kind||current.hp>expectedTerrain.hp))fail('terrain increased or changed');
         if(expectedTerrain){const delta=expectedTerrain.hp-(current?.hp||0);if(expectedTerrain.kind==='weed')weedHits+=delta;else frostHits+=delta;}
         if(blocker&&(!initialBlocker||blocker.hp>initialBlocker.hp||blocker.color!==initialBlocker.color||blocker.release!==initialBlocker.release||blocker.contents!==initialBlocker.contents||(blocker.charge!==undefined)!==(initialBlocker.charge!==undefined)))fail('blockers increased or changed');
-        if(game.layoutRevision===LAYOUT_REVISION&&game.moves===game.initialMoves&&game.tools.blast===TOOL_LIMITS.blast&&((blocker?.hp||0)!==(initialBlocker?.hp||0)||(blocker?.charge||0)>0))fail('blocker changed without a hit');
+        if(advancedLayout(game.layoutRevision)&&game.moves===game.initialMoves&&game.tools.blast===TOOL_LIMITS.blast&&((blocker?.hp||0)!==(initialBlocker?.hp||0)||(blocker?.charge||0)>0))fail('blocker changed without a hit');
         if(game.buds[r][c]>game._initialBuds[r][c])fail('bud layers increased');
-        if(game.layoutRevision===LAYOUT_REVISION&&blocker&&game.buds[r][c]!==game._initialBuds[r][c])fail('covered bud changed');
+        if(advancedLayout(game.layoutRevision)&&blocker&&game.buds[r][c]!==game._initialBuds[r][c])fail('covered bud changed');
         budHits+=game._initialBuds[r][c]-game.buds[r][c];
         if(game._initialBuds[r][c]&&!game.buds[r][c])game.bloomed++;
         if(game.traps[r][c]&&!game._initialTraps[r][c])fail('traps increased');
@@ -723,7 +739,7 @@
     }
 
     _beginObstacleAction() {
-      if(this.layoutRevision===LAYOUT_REVISION)this._chargeHits=new Set();
+      if(advancedLayout(this.layoutRevision))this._chargeHits=new Set();
     }
 
     _endObstacleAction(events) {
@@ -814,7 +830,7 @@
         if(!this._inside(q))continue;const crate=this.blockers[q.r][q.c];
         // Normal neighbouring matches must match the marked vegetable. A ray,
         // explosion or the common hammer hits a crate directly regardless of color.
-        const hitColor=this.layoutRevision===LAYOUT_REVISION&&!protectedCells.has(key(p))?color(p.tile):p.tile.type;
+        const hitColor=advancedLayout(this.layoutRevision)&&!protectedCells.has(key(p))?color(p.tile):p.tile.type;
         if(crate&&(crate.color===undefined||crate.color===hitColor))blockerHits.set(key(q),q);
       }
       const blockerHit=[];
@@ -833,7 +849,7 @@
       }
       for (const p of cells) this.board[p.r][p.c] = null;
       for (const p of created) this.board[p.r][p.c] = cloneTile(p.tile);
-      this.combo=this.layoutRevision===LAYOUT_REVISION?Math.min(65,this.combo+1):this.combo+1;
+      this.combo=advancedLayout(this.layoutRevision)?Math.min(65,this.combo+1):this.combo+1;
       const multiplier = Math.min(this.combo, 8);
       const feverMultiplier = this.feverTurns > 0 ? 2 : 1;
       const baseScoreDelta = (cells.length * 60 + created.length * 120 + activated.length * 90) * multiplier * feverMultiplier;
@@ -1005,6 +1021,6 @@
 
   }
 
-  return { Game, findMatches, normalizeMask, normalizeBlockers, normalizeTerrain, normalizeDelivery, normalizeTraps, ITEM_IDS, TOOL_LIMITS, REVISION, FUN_REVISION, CULTIVATION_REVISION, LAYOUT_REVISION, STATE_VERSION, LEGACY_STATE_VERSION, isState };
+  return { Game, findMatches, normalizeMask, normalizeBlockers, normalizeTerrain, normalizeDelivery, normalizeTraps, ITEM_IDS, TOOL_LIMITS, REVISION, FUN_REVISION, CULTIVATION_REVISION, LAYOUT_REVISION, PREVIOUS_LAYOUT_REVISION, LAYOUT_REVISIONS, STATE_VERSION, PREVIOUS_STATE_VERSION, LEGACY_STATE_VERSION, SUPPORTED_STATE_VERSIONS, MAX_OBSTACLES, isState };
 });
 

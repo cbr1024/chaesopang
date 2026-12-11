@@ -114,7 +114,7 @@
     profile.competition=competition.normalize(source.competition,{reuseRecords:options.reuseCompetitionRecords===true});
     // The active-play deadline stays outside the engine's strict board schema.
     if(record(source.playTimes)){
-      const entries=['campaign','daily','duel'].flatMap(mode=>{
+      const entries=['campaign','competition','daily','duel'].flatMap(mode=>{
         const time=source.playTimes[mode];
         return record(time)&&typeof time.key==='string'&&/^[A-Za-z0-9:_-]{1,160}$/.test(time.key)&&validInt(time.elapsedMs,0,604800000)
           ?[[mode,{key:time.key,elapsedMs:time.elapsedMs,...(validInt(time.limitMs,1,604800000)?{limitMs:time.limitMs}:{})}]]:[];
@@ -232,7 +232,8 @@
     if(competition.hasFutureCodec(source.competition))return true;
     if (record(source.playTimes) && source.playTimes.version !== undefined) return true;
     const competitionGame=source.competition?.session?.game;
-    if(record(competitionGame)&&(competitionGame.version>competition.STATE_VERSION||typeof competitionGame.rulesRevision==='string'&&competitionGame.rulesRevision!==competition.REVISION||competitionGame.scoringVersion>rewards.SCORING_VERSION))return true;
+    if(record(competitionGame)&&(competitionGame.version>competition.STATE_VERSION||typeof competitionGame.rulesRevision==='string'&&competitionGame.rulesRevision!==competition.REVISION||competitionGame.scoringVersion>rewards.SCORING_VERSION||
+      typeof competitionGame.layoutRevision==='string'&&!(root.LumiCompetitionEngine?.LAYOUT_REVISIONS||['competition-v2','competition-v3']).includes(competitionGame.layoutRevision)))return true;
     const games = [data.session?.game, source.daily?.active?.game, source.duel?.playerGame, source.duel?.opponentGame];
     return games.some(game => record(game) && (
       Number.isSafeInteger(game.version) && game.version > engineV2.STATE_VERSION ||
@@ -474,6 +475,7 @@
         // together. The session guard serializes browser writers; the baseline
         // check also rejects stale pagehide and independently loaded containers.
         current.setItem(KEY, serialized);
+        if(useBrowserStorage) root.LumiDeviceProgress?.queue(serialized);
         baseline = serialized; baselineKnown = true; lastError = null;
         memoryIsNewer = false;
         return true;

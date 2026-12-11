@@ -5,7 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style id="entry-critical">
 html.entry-pending body>:not(#startup-screen){display:none!important}
-.startup-screen{position:fixed;inset:0;z-index:10000;box-sizing:border-box;display:grid;place-items:center;padding:24px;background:#fff9e9;color:#3f4e40;font-family:system-ui,sans-serif;text-align:center;overflow:hidden}.startup-screen[hidden],.startup-screen [hidden],.entry-alert[hidden],.entry-alert-shade[hidden]{display:none!important}.startup-card{display:flex;flex-direction:column;width:min(100%,340px);max-height:100%;min-height:0;margin:auto}.startup-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}.startup-retry{flex:0 0 auto}.startup-brand{font-size:32px;font-weight:900}.startup-brand>svg{width:58px;height:68px;vertical-align:middle}.startup-step{font-size:16px;line-height:1.6}.startup-stages{display:flex;justify-content:space-between;list-style:none;padding:0;gap:8px;font-size:12px}.startup-stages>li>span{display:block}.startup-retry{min-height:50px;width:100%;margin-top:16px;border:0;border-radius:14px;background:#b65645;color:#fff;font:inherit;font-weight:750}.startup-error{font-size:14px;line-height:1.65;color:#963d45}
+.startup-screen{position:fixed;inset:0;z-index:10000;box-sizing:border-box;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 15% 4%,#c6e6ff,transparent 56%),linear-gradient(160deg,#a3e1fa,#d4f8ed 68%,#ffedd6);color:#48436b;font-family:system-ui,sans-serif;text-align:center;overflow:hidden}.startup-screen[hidden],.startup-screen [hidden],.entry-alert[hidden],.entry-alert-shade[hidden]{display:none!important}.startup-card{display:flex;flex-direction:column;width:min(100%,340px);max-height:100%;min-height:0;margin:auto}.startup-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}.startup-retry{flex:0 0 auto}.startup-brand{font-size:32px;font-weight:900}.startup-brand>svg{width:58px;height:68px;vertical-align:middle}.startup-step{font-size:16px;line-height:1.6}.startup-stages{display:flex;justify-content:space-between;list-style:none;padding:0;gap:8px;font-size:12px}.startup-stages>li>span{display:block}.startup-retry{min-height:50px;width:100%;margin-top:16px;border:0;border-radius:14px;background:linear-gradient(#ffe1ed,#f8b9cf);color:#65364f;font:inherit;font-weight:750}.startup-error{font-size:14px;line-height:1.65;color:#963d45}
+
+#startup-screen .startup-card{box-sizing:border-box;border:2px solid #fff;border-radius:34px;background:linear-gradient(160deg,#fffffff7,#fff4fcf2);padding:clamp(20px,5vh,38px) clamp(16px,6vw,28px);box-shadow:0 5px 0 #e5d9f1,0 14px 34px #5e729b26}
+#startup-screen .startup-brand{display:flex;align-items:center;justify-content:center;gap:9px;margin:0;font-size:clamp(31px,9vw,40px);line-height:1.2;font-weight:900;color:#7452a4;letter-spacing:-.055em;text-shadow:0 2px 0 #fff,0 4px 0 #e7d8f7}
+#startup-screen .startup-brand>svg{width:clamp(60px,17vw,80px);height:auto;aspect-ratio:1;flex:none;filter:drop-shadow(0 3px 3px #c67e4b27)}
+#startup-screen .startup-track{display:block;position:relative;box-sizing:border-box;height:21px;margin:22px 4px 12px;padding:3px;border-radius:20px;background:#e3eafa;box-shadow:inset 0 2px 4px #585d9438,0 2px 2px white;overflow:hidden}
+#startup-screen .startup-fill{display:block;width:12%;height:100%;min-width:15px;position:relative;border-radius:20px;background:linear-gradient(95deg,#63e4c1,#69d4fb 35%,#b2a0ff 64%,#fc99bf 87%,#ffc38c);box-shadow:inset 0 -2px 2px #86519331;transition:width .36s cubic-bezier(.24,.74,.2,1)}
+#startup-screen .startup-fill:after{content:"";position:absolute;top:2px;left:5px;right:5px;height:4px;border-radius:10px;background:#ffffff78}
+#startup-screen .startup-step{margin:0;color:#605682;font-size:15px;font-weight:750;line-height:1.55;min-height:1.55em}
+#startup-screen .startup-stages{display:none}
+@media(prefers-reduced-motion:reduce){#startup-screen .startup-fill{transition:none}}
+@media(max-height:380px){#startup-screen .startup-card{padding:14px 18px}#startup-screen .startup-brand>svg{width:42px}#startup-screen .startup-track{margin:12px 3px 8px}}
 </style>
 <script>
 (function(w,d){
@@ -46,7 +57,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
   w.setTimeout(function(){if(!state.ready&&!state.failure)paintFailure('게임 준비가 오래 걸리고 있어요. 연결을 확인한 뒤 다시 불러와 주세요.');},20000);
 })(window,document);
 </script>
-<meta name="theme-color" content="#f3fbf7">
+<meta name="theme-color" content="#d3f5ff">
 <meta name="description" content="3매치 퍼즐로 점수와 순위에 도전하고, 친구 또는 랜덤 유저와 대결하는 베지팡(VeggiePang).">
 <title>베지팡(VeggiePang) · 점수 도전과 유저 대결</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg?v=2d96b5dff3b6">
@@ -59,23 +70,25 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <link rel="stylesheet" href="world.css?v=a834908674b3">
 <link rel="stylesheet" href="plush.css?v=2ea826fd6e73">
 <link rel="stylesheet" href="accessibility.css?v=4c963a9f8059">
-<link rel="stylesheet" href="home-v2.css?v=0d68cb5d1fde">
+<link rel="stylesheet" href="home-v2.css?v=e4353266d42d">
 <link rel="stylesheet" href="fun-loop.css?v=bec90a7d0ac6">
 <link rel="stylesheet" href="experience.css?v=a0f1282c7882">
 <link rel="stylesheet" href="cultivation.css?v=88d961921ee2">
 <link rel="stylesheet" href="duel.css?v=43267de977c4">
-<link rel="stylesheet" href="responsive.css?v=91d45de7907b">
+<link rel="stylesheet" href="responsive.css?v=816ca8274029">
 <link rel="stylesheet" href="play-status.css?v=9ab57eee2949">
 <link rel="stylesheet" href="online-duel.css?v=ef7b94de5fcc">
 <link rel="stylesheet" href="entry-ui.css?v=6367fab338e7">
-<link rel="stylesheet" href="competition-ui.css?v=ccc1df52071e">
+<link rel="stylesheet" href="competition-ui.css?v=848512ed66d8">
 <link rel="stylesheet" href="competition-board.css?v=341884f95534">
-<link rel="stylesheet" href="competition-evolution.css?v=e03aa1e6211e">
-<script defer src="entry-ui.js?v=6b04476e9900"></script>
-<script defer src="game-config.js?v=11392aca1376"></script>
+<link rel="stylesheet" href="competition-evolution.css?v=206c06c19572">
+<link rel="stylesheet" href="depth-ui.css?v=37f1377a9644">
+<link rel="stylesheet" href="depth-board.css?v=52a33e003780">
+<script defer src="entry-ui.js?v=143d8db79874"></script>
+<script defer src="game-config.js?v=c876d62aa0e1"></script>
 <script defer src="session-guard.js?v=b33599a50396"></script>
-<script defer src="mobile.js?v=de3fabe6f884"></script>
-<script defer src="art.js?v=f5c835682303"></script>
+<script defer src="mobile.js?v=d2347d924c11"></script>
+<script defer src="art.js?v=e0baac4ed630"></script>
 <script defer src="story.js?v=530054a4a26c"></script>
 <script defer src="rewards.js?v=16728dfb0493"></script>
 <script defer src="engine.js?v=97592a96c308"></script>
@@ -85,38 +98,41 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <script defer src="levels-v2.js?v=64ac652cce61"></script>
 <script defer src="levels-fun.js?v=c1b1c7d8cb9b"></script>
 <script defer src="hints.js?v=34e547503c19"></script>
-<script defer src="journey.js?v=a64b63b28b61"></script>
+<script defer src="journey.js?v=2edc8857e29c"></script>
 <script defer src="garden-economy.js?v=496025f72b22"></script>
 <script defer src="wardrobe.js?v=d9a647e84fb7"></script>
 <script defer src="cultivation.js?v=06eb6e9b5d50"></script>
 <script defer src="duel.js?v=1cf16fdd9cb7"></script>
-<script defer src="duel-view.js?v=ae20df9b6e2c"></script>
+<script defer src="duel-view.js?v=9c93367f3946"></script>
 <script defer src="competition-levels-v1.js?v=d609e408cfda"></script>
-<script defer src="competition-levels.js?v=f5d4c8c3fa27"></script>
-<script defer src="engine-competition.js?v=32086793e697"></script>
+<script defer src="competition-levels-v2.js?v=2ecd781e4421"></script>
+<script defer src="competition-levels-v3.js?v=d0fd85112621"></script>
+<script defer src="competition-levels.js?v=51d71deb3d10"></script>
+<script defer src="engine-competition.js?v=b036efd20781"></script>
 <script defer src="competition-progress.js?v=b83ee25ccdaa"></script>
-<script defer src="progress.js?v=910b3e6f922b"></script>
-<script defer src="effects.js?v=65ff90e68a48"></script>
-<script defer src="board.js?v=e94333cc9352"></script>
-<script defer src="ranking-client.js?v=4885f8ee1997"></script>
-<script defer src="account-backup.js?v=63eb86c6f805"></script>
-<script defer src="home-v2.js?v=1592a0787e72"></script>
+<script defer src="progress.js?v=0707813bbc67"></script>
+<script defer src="effects.js?v=6b834d2711c3"></script>
+<script defer src="board.js?v=0d76ad4dee46"></script>
+<script defer src="ranking-client.js?v=5a4b92678f58"></script>
+<script defer src="account-backup.js?v=95217dcee292"></script>
+<script defer src="home-v2.js?v=15decf8e0b16"></script>
 <script defer src="cultivation-view.js?v=449d137de5ec"></script>
 <script defer src="cultivation-controller.js?v=66ddd6875ba9"></script>
-<script defer src="play-status.js?v=31e39f14afa6"></script>
+<script defer src="play-status.js?v=c8b5e6a41722"></script>
 <script defer src="play-clock.js?v=f2d6453628a0"></script>
-<script defer src="time-limit.js?v=a34396e700b8"></script>
-<script defer src="online-duel-ui.js?v=2443603cc4e5"></script>
-<script defer src="app.js?v=0fed6b32dfd8"></script>
+<script defer src="time-limit.js?v=b07ef694bd5b"></script>
+<script defer src="online-duel-ui.js?v=0be658d0e348"></script>
+<script defer src="app.js?v=b97b51759fe7"></script>
 </head>
 <body>
 <section id="startup-screen" class="startup-screen" role="dialog" aria-modal="true" aria-labelledby="startup-title" aria-describedby="startup-step" aria-busy="true" tabindex="-1" data-state="loading">
   <div class="startup-card">
     <div class="startup-content">
-    <h1 id="startup-title" class="startup-brand"><svg viewBox="0 0 64 76" aria-hidden="true"><path d="M29 20C9 3 12 0 24 5c8 4 9 12 9 15M34 19C32 4 48 0 53 7c-2 9-9 12-19 12" fill="#78a35a"/><path d="M12 25C18 16 46 16 52 25c8 13-7 42-20 47C19 67 4 38 12 25Z" fill="#ed9a54" stroke="#d97b3b" stroke-width="2"/><path d="m15 37 12 3m14 8 8-3m-27 9 10 2" stroke="#d5783e" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="30" r="2.2" fill="#4f493b"/><circle cx="40" cy="30" r="2.2" fill="#4f493b"/><path d="M28 35q4 4 8 0" fill="none" stroke="#81533a" stroke-width="2" stroke-linecap="round"/></svg><span>베지팡</span></h1>
-    <p class="startup-tagline">점수를 올리고 순위에 도전하세요</p>
-    <span id="startup-spinner" class="startup-spinner" aria-hidden="true"></span>
-    <p id="startup-step" class="startup-step" role="status" aria-live="polite">게임 파일을 준비하고 있어요</p>
+    <h1 id="startup-title" class="startup-brand"><svg xmlns="http://www.w3.org/2000/svg" class="spirit-svg lumi-character produce-character plush-character toy-character produce-carrot spirit-1 mood-idle" data-material="satin" width="100%" height="100%" viewBox="0 0 100 100" fill="none" aria-hidden="true" focusable="false"><defs><radialGradient id="startup-carrot-body" cx="31%" cy="19%" r="85%"><stop offset="0" stop-color="#fff3be" stop-opacity="1"/><stop offset="0.235" stop-color="#ffd16e" stop-opacity="1"/><stop offset="0.53" stop-color="#ff9f31" stop-opacity="1"/><stop offset="0.825" stop-color="#ee701f" stop-opacity="1"/><stop offset="1" stop-color="#b94b1d" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-bottom" cx="46%" cy="99%" r="57%"><stop offset="0" stop-color="#ffdc72" stop-opacity="0.34"/><stop offset="0.29" stop-color="#ffdc72" stop-opacity="0.12"/><stop offset="0.69" stop-color="#ffdc72" stop-opacity="0"/></radialGradient><radialGradient id="startup-carrot-velvet" cx="47%" cy="33%" r="67%"><stop offset="0" stop-color="#fff3be" stop-opacity="0.12"/><stop offset="0.51" stop-color="#fff3be" stop-opacity="0.015"/><stop offset="0.75" stop-color="#b94b1d" stop-opacity="0.035"/><stop offset="1" stop-color="#b94b1d" stop-opacity="0.31"/></radialGradient><radialGradient id="startup-carrot-mitt" cx="46%" cy="16%" r="91%"><stop offset="0" stop-color="#ffd16e" stop-opacity="1"/><stop offset="0.46" stop-color="#ff9f31" stop-opacity="1"/><stop offset="0.9" stop-color="#ee701f" stop-opacity="1"/><stop offset="1" stop-color="#b94b1d" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-shoe" cx="42%" cy="8%" r="94%"><stop offset="0" stop-color="#ff9f31" stop-opacity="1"/><stop offset="0.57" stop-color="#ee701f" stop-opacity="1"/><stop offset="1" stop-color="#b94b1d" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-light" cx="38%" cy="23%" r="60%"><stop offset="0" stop-color="#fffee8" stop-opacity="0.84"/><stop offset="0.43" stop-color="#fff3be" stop-opacity="0.35"/><stop offset="0.8" stop-color="#fff3be" stop-opacity="0"/><stop offset="1" stop-color="#ffdc72" stop-opacity="0.05"/></radialGradient><radialGradient id="startup-carrot-shadow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#574466" stop-opacity="0.38"/><stop offset="0.48" stop-color="#63567a" stop-opacity="0.21"/><stop offset="1" stop-color="#796491" stop-opacity="0"/></radialGradient><radialGradient id="startup-carrot-leaf" cx="31%" cy="16%" r="88%"><stop offset="0" stop-color="#f1ffbf" stop-opacity="1"/><stop offset="0.29" stop-color="#bcf16c" stop-opacity="1"/><stop offset="0.67" stop-color="#70cc4f" stop-opacity="1"/><stop offset="1" stop-color="#329554" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-fern" cx="26%" cy="18%" r="90%"><stop offset="0" stop-color="#bff78a" stop-opacity="1"/><stop offset="0.32" stop-color="#80dc5c" stop-opacity="1"/><stop offset="0.7" stop-color="#45ae4d" stop-opacity="1"/><stop offset="1" stop-color="#227547" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-cream" cx="43%" cy="28%" r="75%"><stop offset="0" stop-color="#fffde0" stop-opacity="1"/><stop offset="0.43" stop-color="#eaffb1" stop-opacity="1"/><stop offset="0.8" stop-color="#c1ed81" stop-opacity="1"/><stop offset="1" stop-color="#8cce5b" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-eye" cx="35%" cy="24%" r="82%"><stop offset="0" stop-color="#6a4050" stop-opacity="1"/><stop offset="0.73" stop-color="#3f2938" stop-opacity="1"/><stop offset="1" stop-color="#523141" stop-opacity="1"/></radialGradient><radialGradient id="startup-carrot-cheek" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff8792" stop-opacity="0.92"/><stop offset="0.6" stop-color="#ff8792" stop-opacity="0.64"/><stop offset="1" stop-color="#ff8990" stop-opacity="0"/></radialGradient><radialGradient id="startup-carrot-glint" cx="40%" cy="28%" r="75%"><stop offset="0" stop-color="#fffefa" stop-opacity="0.88"/><stop offset="0.54" stop-color="#fffde8" stop-opacity="0.58"/><stop offset="1" stop-color="#fffde9" stop-opacity="0.1"/></radialGradient><clipPath id="startup-carrot-cut"><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="white" /></clipPath></defs><g class="produce-ground-shadow"><ellipse cx="50" cy="94" rx="36" ry="5.8" fill="url(#startup-carrot-shadow)" opacity="1"/></g><g class="produce-body"><g class="produce-feet"><ellipse cx="39" cy="88.55" rx="7.9" ry="5.72" fill="#b94b1d" opacity="0.88" transform="rotate(-8 39 88.55)"/><ellipse cx="39" cy="87.6" rx="7.9" ry="5.72" fill="url(#startup-carrot-shoe)" opacity="1" transform="rotate(-8 39 87.6)"/><ellipse cx="61" cy="88.55" rx="7.9" ry="5.72" fill="#b94b1d" opacity="0.88" transform="rotate(8 61 88.55)"/><ellipse cx="61" cy="87.6" rx="7.9" ry="5.72" fill="url(#startup-carrot-shoe)" opacity="1" transform="rotate(8 61 87.6)"/></g><g class="produce-crown"><ellipse cx="36" cy="21" rx="7.6" ry="15.3" fill="url(#startup-carrot-fern)" opacity="1" transform="rotate(-44 36 21)"/><ellipse cx="63" cy="21" rx="7.5" ry="15.7" fill="url(#startup-carrot-fern)" opacity="1" transform="rotate(42 63 21)"/><ellipse cx="49" cy="18" rx="8" ry="14.5" fill="url(#startup-carrot-leaf)" opacity="1" transform="rotate(-3 49 18)"/><path d="M33 15Q38 20 41 26M49 11L49 22M60 23L67 15" fill="none" stroke="#f2ffbf" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" opacity="0.75"/></g><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="#b94b1d" transform="translate(0 2.12)" opacity=".9"/><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="url(#startup-carrot-body)" stroke="#b94b1d" stroke-width=".98" stroke-opacity=".74"/><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="url(#startup-carrot-bottom)" /><g clip-path="url(#startup-carrot-cut)"><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="none" transform="translate(0 -2.2)" stroke="#fff5cb" stroke-opacity=".13" stroke-width="3"/></g><g class="produce-carrot-grooves"><path d="M22 45L30 45M67 39L76 38M34 72L39 73M61 79L65 77" fill="none" stroke="#bf5e24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.45" opacity="0.58"/><path d="M23 47L28 47M68 41L75 40M35 74L39 75" fill="none" stroke="#ffdb84" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.45" opacity="0.64"/></g><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="url(#startup-carrot-velvet)" /><g clip-path="url(#startup-carrot-cut)"><path d="M18 47C17 31 31 24 49 24C69 23 84 31 82 48C81 64 67 83 57 90C53 93 47 94 42 89C31 80 18 62 18 47Z" fill="none" stroke="url(#startup-carrot-light)" stroke-width="3.1"/></g><g class="produce-gloss"><path d="M29 15Q31 11 36 15M45 10Q49 4 52 10M63 14Q68 10 70 14" fill="none" stroke="#f2ffbf" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" opacity="0.85"/><path d="M26 37C27 31 39 27 45 30C48 33 38 34 33 38C29 42 24 42 26 37Z" fill="url(#startup-carrot-glint)" /><path d="M55 83L60 79" fill="none" stroke="#ffdc72" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" opacity="0.42"/></g><g class="produce-hands"><g transform="translate(29.7 68.5) scale(0.9292035398230087 1.0142857142857142)"><path d="M-5.9 -1.3C-7.6 -9.6 -1.4 -9.3 3 -5C6.2 -2.2 7.9 3.3 5.4 5.7C1.9 9.1 -4.6 5.8 -5.9 -1.3Z" fill="#b94b1d" opacity=".32" transform="translate(0 1.5)"/><path d="M-5.9 -1.3C-7.6 -9.6 -1.4 -9.3 3 -5C6.2 -2.2 7.9 3.3 5.4 5.7C1.9 9.1 -4.6 5.8 -5.9 -1.3Z" fill="url(#startup-carrot-mitt)" opacity=".92"/></g><g transform="translate(70.3 68.5) scale(-0.9292035398230087 1.0142857142857142)"><path d="M-5.9 -1.3C-7.6 -9.6 -1.4 -9.3 3 -5C6.2 -2.2 7.9 3.3 5.4 5.7C1.9 9.1 -4.6 5.8 -5.9 -1.3Z" fill="#b94b1d" opacity=".32" transform="translate(0 1.5)"/><path d="M-5.9 -1.3C-7.6 -9.6 -1.4 -9.3 3 -5C6.2 -2.2 7.9 3.3 5.4 5.7C1.9 9.1 -4.6 5.8 -5.9 -1.3Z" fill="url(#startup-carrot-mitt)" opacity=".92"/></g></g><g class="lumi-face produce-face"><ellipse cx="31.85" cy="59" rx="7.5" ry="4.45" fill="url(#startup-carrot-cheek)" opacity="0.94"/><ellipse cx="68.15" cy="59" rx="7.5" ry="4.45" fill="url(#startup-carrot-cheek)" opacity="0.94"/><g class="lumi-eyes"><g class="lumi-eye eye eye-left"><ellipse cx="37.2" cy="53" rx="3.75" ry="4.8" fill="url(#startup-carrot-eye)" opacity="1"/><ellipse cx="36.080000000000005" cy="51.42" rx="1.18" ry="1.33" fill="#fffefa" opacity="0.97"/></g><g class="lumi-eye eye eye-right"><ellipse cx="62.8" cy="53" rx="3.75" ry="4.8" fill="url(#startup-carrot-eye)" opacity="1"/><ellipse cx="61.68" cy="51.42" rx="1.18" ry="1.33" fill="#fffefa" opacity="0.97"/></g></g><path d="M45 58C46 64 54 64 55 58" fill="none" stroke="#532f40" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.55" opacity="1"/></g></g></svg><span>베지팡</span></h1>
+    <div id="startup-spinner" class="startup-track" role="progressbar" aria-label="게임 준비" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12">
+      <div class="startup-fill" id="startup-fill"></div>
+    </div>
+    <p id="startup-step" class="startup-step" role="status" aria-live="polite">게임을 불러오는 중</p>
     <ol class="startup-stages" aria-label="게임 준비 단계">
       <li data-startup-stage="assets" data-state="current" aria-current="step"><span aria-hidden="true">1</span>파일 준비</li>
       <li data-startup-stage="records" data-state="waiting"><span aria-hidden="true">2</span>기록 확인</li>
@@ -181,14 +197,14 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
     <nav class="header-actions" aria-label="게임 메뉴">
       <button class="star-wallet" id="stars-button" hidden aria-label="모은 별과 단계 선택"><svg class="icon"><use href="#i-star"/></svg><strong id="total-stars">0</strong><small>/ 150</small></button>
       <button class="icon-button ranking-launch" id="header-ranking" hidden aria-label="랭킹 보기"><svg class="icon"><use href="#i-trophy"/></svg></button>
-      <button class="icon-button" id="sound-button" hidden aria-label="전체 소리 끄기" aria-pressed="true" title="소리"><svg class="icon"><use href="#i-sound"/></svg></button>
+      <button class="icon-button" id="sound-button" aria-label="전체 소리 끄기" aria-pressed="true" title="소리"><svg class="icon"><use href="#i-sound"/></svg></button>
       <button class="icon-button attendance-button" id="attendance-button" hidden aria-label="출석 보상" title="출석 보상"><svg class="icon" aria-hidden="true"><use href="#i-gift"/></svg><span>출석</span><i class="attendance-dot" aria-hidden="true" hidden></i></button>
       <button class="icon-button" id="settings-button" aria-label="설정" title="설정"><svg class="icon"><use href="#i-settings"/></svg></button>
     </nav>
   </header>
   <div class="v2-storage-warning" id="v2-storage-warning" role="alert" hidden><span>기록이 아직 저장되지 않았어요.</span><button type="button" id="v2-storage-retry">다시 저장</button></div>
   <main id="v2-home" class="v2-home" hidden aria-label="베지팡 홈"></main>
-  <main id="v2-ranking" class="v2-ranking" hidden aria-labelledby="ranking-heading"><header class="simple-page-heading"><h1 id="ranking-heading" tabindex="-1">순위</h1><p>기록을 높이고, 한 계단 더.</p></header><div id="ranking-content"></div></main>
+  <main id="v2-ranking" class="v2-ranking" hidden aria-labelledby="ranking-heading"><header class="simple-page-heading"><h1 id="ranking-heading" tabindex="-1">순위</h1><p></p></header><div id="ranking-content"></div></main>
   <main id="online-screen" class="online-screen" hidden aria-label="온라인 유저 대결"></main>
   <main class="game-layout" id="v2-playfield">
     <aside class="friend-side" aria-label="함께하는 친구">
@@ -209,17 +225,18 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
     <section class="game" aria-labelledby="stage-title">
       <div class="stage-heading">
         <div class="stage-meta"><button class="chapter-label" id="stage-map-button"><svg class="icon"><use href="#i-flower"/></svg><span id="chapter-number">STAGE 01</span></button><span id="difficulty-badge" class="difficulty-badge">산책</span><button id="rank-mode" class="rank-mode" aria-label="랭킹 상태 보기">연결 중</button></div>
+        <div id="play-player" hidden><span id="play-avatar" aria-hidden="true"></span><b id="play-name"></b></div>
         <h1 id="stage-title">첫 번째 빛씨앗</h1>
         <p id="stage-subtitle">포포와 캐로가 햇살밭의 아침을 기다려요.</p>
       </div>
 
-      <section id="play-status" class="play-status" aria-label="남은 시간과 진행 상태">
+      <section id="play-status" class="play-status" aria-label="남은 시간과 목표 달성률">
         <div id="play-clock" class="play-clock" data-state="paused" data-urgency="normal">
           <div class="play-clock-heading"><span id="play-clock-label" class="play-status-label">남은 시간</span><strong id="play-clock-value" aria-live="off">02:00</strong></div>
           <div id="play-time-track" class="play-time-track" role="progressbar" aria-label="남은 시간" aria-valuemin="0" aria-valuemax="120" aria-valuenow="120"><span id="play-time-fill" class="play-time-fill"><i class="play-time-spark" aria-hidden="true"></i></span></div>
         </div>
         <div class="play-progress">
-          <div class="play-progress-heading"><span id="play-progress-label" class="play-status-label">목표 진행</span><strong id="play-progress-value">0%</strong></div>
+          <div class="play-progress-heading"><span id="play-progress-label" class="play-status-label">달성률</span><strong id="play-progress-value">0%</strong></div>
           <div id="play-progress-track" class="play-progress-track" role="progressbar" aria-label="목표 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="play-progress-fill"></span></div>
           <span id="play-progress-detail" class="play-progress-detail">목표를 준비하고 있어요</span>
         </div>
@@ -242,7 +259,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 
       <section id="duel-panel" class="duel-panel" aria-label="컴퓨터 상대와 점수 비교" hidden></section>
       <div class="mission-bar">
-        <button type="button" class="mission-group" id="goal-help" aria-haspopup="dialog" aria-label="이번 퍼즐 목표와 방법 보기"><span class="stat-label">이번 퍼즐 목표</span><span class="mission-goals" id="mission-goals"></span></button>
+        <button type="button" class="mission-group" id="goal-help" aria-haspopup="dialog" aria-label="이번 퍼즐 목표와 방법 보기"><span class="stat-label">목표</span><span class="mission-goals" id="mission-goals"></span></button>
         <div class="move-counter"><span class="stat-label">남은 횟수</span><strong id="moves">24</strong></div>
         <button class="pause-button" id="pause-button" aria-label="일시 정지"><svg class="icon"><use href="#i-pause"/></svg></button>
       </div>
@@ -251,7 +268,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
         <div class="progress-container"><div class="progress-track" role="progressbar" aria-label="별 점수 진행률" aria-valuemin="0" aria-valuemax="4950" aria-valuenow="0" id="score-progress"><div id="progress-fill"></div></div><span class="progress-star star-1"><svg><use href="#i-star"/></svg><small></small></span><span class="progress-star star-2"><svg><use href="#i-star"/></svg><small></small></span><span class="progress-star star-3"><svg><use href="#i-star"/></svg><small></small></span></div>
         <span class="combo-chip" id="combo-chip"><svg class="icon"><use href="#i-spark"/></svg><span id="combo-record">BEST ×0</span></span>
       </div>
-      <div class="score-guidance"><span id="next-star">첫 번째 별을 모아봐요</span><button id="score-help" aria-label="별과 남은 이동 보너스 안내"><svg class="icon"><use href="#i-help"/></svg><span>별 안내</span></button></div>
+      <div class="score-guidance"><span id="next-star">첫 번째 별을 모아봐요</span><button id="score-help" aria-label="별과 추가 점수 안내"><svg class="icon"><use href="#i-help"/></svg><span>별 안내</span></button></div>
       <div class="intro-guide" id="intro-guide" role="status" hidden><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span id="intro-guide-text"></span></div>
 
       <div class="board-wrap" id="board-wrap">
@@ -263,22 +280,24 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
           <div class="tiles" id="tiles"></div>
         </div>
         <canvas id="effects" aria-hidden="true"></canvas>
-        <div class="combo-display" id="combo-display" aria-hidden="true"><span id="combo-label">Lovely!</span><small id="combo-caption">몽글몽글 연쇄</small></div>
+        <div class="combo-display" id="combo-display" aria-hidden="true"><span id="combo-label">Lovely!</span><small id="combo-caption">콤보!</small></div>
         <div class="board-toast" id="board-toast" role="status"></div>
         <div class="fever-rim" aria-hidden="true"></div>
         <div class="special-coach" id="special-coach" hidden role="status">
           <span class="coach-symbol" id="coach-symbol" aria-hidden="true"></span>
           <span class="coach-copy"><strong id="coach-title"></strong><span id="coach-description"></span></span>
-          <button id="coach-dismiss" aria-label="특수 팡빛 안내 확인하고 닫기"><svg class="icon"><use href="#i-close"/></svg></button>
+          <button id="coach-dismiss" aria-label="특수 블록 안내 닫기"><svg class="icon"><use href="#i-close"/></svg></button>
         </div>
       </div>
+
+      <div class="play-feedback" id="play-feedback"></div>
 
       <div class="fever-strip" id="fever-strip">
         <span class="fever-icon"><svg class="icon"><use href="#i-bolt"/></svg></span>
         <div class="fever-content"><div class="fever-heading"><strong id="fever-title">점수 2배 충전</strong><span id="fever-caption">채소를 터뜨리면 충전 · 다음 교환 3회</span></div><div class="fever-track" role="progressbar" aria-label="채소를 터뜨리면 충전되는 점수 2배 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="fever-progress"><span id="fever-fill"></span></div></div>
         <span class="fever-multiplier" id="fever-multiplier">0%</span>
       </div>
-      <div class="play-hint" id="play-hint">같은 빛모습 3개를 나란히 모아보세요</div>
+      <div class="play-hint" id="play-hint">같은 색을 3개 이상 맞추세요.</div>
 
       <section class="finish-dock" id="finish-dock" aria-label="완료한 단계의 다음 행동" hidden>
         <div class="finish-dock-summary"><span id="finish-dock-title">단계 클리어!</span><strong id="finish-dock-stars"></strong></div>
@@ -290,12 +309,12 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
       <section class="play-tools" aria-label="퍼즐 아이템">
       <div class="boosters" aria-label="도움 아이템">
         <button class="booster" id="hint-button" aria-label="힌트 보기"><span class="booster-gem hint-gem"><svg class="icon"><use href="#i-bulb"/></svg><span class="booster-count">∞</span></span><span>힌트</span></button>
-        <button class="booster" id="shuffle-button" aria-label="보드 섞기, 2회 남음"><span class="booster-gem shuffle-gem"><svg class="icon"><use href="#i-shuffle"/></svg><span class="booster-count" id="shuffle-count">2</span></span><span>섞기</span></button>
-        <button class="booster" id="blast-button" aria-label="한 칸 망치, 2회 남음" aria-pressed="false"><span class="booster-gem blast-gem"><svg class="icon"><use href="#i-hammer"/></svg><span class="booster-count" id="blast-count">2</span></span><span>망치</span></button>
+        <button class="booster" id="shuffle-button" aria-label="블록 섞기, 2회 남음"><span class="booster-gem shuffle-gem"><svg class="icon"><use href="#i-shuffle"/></svg><span class="booster-count" id="shuffle-count">2</span></span><span>섞기</span></button>
+        <button class="booster" id="blast-button" aria-label="망치, 2회 남음" aria-pressed="false"><span class="booster-gem blast-gem"><svg class="icon"><use href="#i-hammer"/></svg><span class="booster-count" id="blast-count">2</span></span><span>망치</span></button>
       </div>
       <div id="cult-item-bar" class="cult-item-bar" aria-label="함정 해제 도구" hidden></div>
       </section>
-      <nav class="game-footer" aria-label="게임 메뉴"><button id="map-button"><svg class="icon"><use href="#i-map"/></svg>햇살밭 지도</button><button id="album-button"><svg class="icon"><use href="#i-heart"/></svg>친구 도감</button><button id="ranking-button" class="ranking-nav"><svg class="icon"><use href="#i-trophy"/></svg>랭킹</button><button id="story-button"><svg class="icon"><use href="#i-book"/></svg>이야기</button><button id="help-button"><svg class="icon"><use href="#i-help"/></svg>놀이 방법</button><button id="more-button" class="more-nav" aria-label="더보기 메뉴"><svg class="icon"><use href="#i-settings"/></svg>더보기</button></nav>
+      <nav class="game-footer" aria-label="게임 메뉴"><button id="map-button"><svg class="icon"><use href="#i-map"/></svg>햇살밭 지도</button><button id="album-button"><svg class="icon"><use href="#i-heart"/></svg>친구 도감</button><button id="ranking-button" class="ranking-nav"><svg class="icon"><use href="#i-trophy"/></svg>랭킹</button><button id="story-button"><svg class="icon"><use href="#i-book"/></svg>이야기</button><button id="help-button"><svg class="icon"><use href="#i-help"/></svg>게임 방법</button><button id="more-button" class="more-nav" aria-label="더보기 메뉴"><svg class="icon"><use href="#i-settings"/></svg>더보기</button></nav>
     </section>
 
     <aside class="journey-side" aria-label="단계 진행">
@@ -310,7 +329,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
       <span class="side-footnote">SMALL SPROUTS, BRAVE HEARTS.</span>
     </aside>
   </main>
-  <nav id="v2-nav" class="v2-nav" aria-label="주 메뉴" hidden><button type="button" data-v2-nav="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>게임</span></button><button type="button" data-v2-nav="duels"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>대결</span></button><button type="button" data-v2-nav="ranking"><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><span>순위</span></button></nav>
+  <nav id="v2-nav" class="v2-nav" aria-label="주 메뉴" hidden><button type="button" data-v2-nav="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>게임</span></button><button type="button" data-v2-nav="duels"><svg viewBox="0 0 80 72" aria-hidden="true" class="vp-badge" stroke-linejoin="round" stroke-linecap="round"><defs><linearGradient id="vp-vs" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#9ddfff"/><stop offset="1" stop-color="#5190f7"/></linearGradient></defs><g fill="url(#vp-vs)" stroke="#4262c7" stroke-width="2.4"><g transform="rotate(-12 26 32)"><path d="M7 12Q25 6 45 13L44 37Q43 48 26 60 9 48 7 37Z"/><path d="M13 18Q26 13 39 18L38 35Q38 43 26 52 14 43 13 35Z" stroke="#e6faff" fill="none" stroke-width="3"/></g><g transform="rotate(12 55 35)"><path d="M36 14Q54 8 74 15L73 39Q72 50 55 62 38 50 36 39Z" fill="#ff708c" stroke="#cf3970"/><path d="M42 20Q55 15 68 20L67 37Q67 45 55 54 43 45 42 37Z" stroke="#ffdbde" fill="none" stroke-width="3"/></g><path d="M44 5 22 41h14l-6 24 28-38H43L54 5Z" fill="#ffde41" stroke="#a96838" stroke-width="3"/><path d="M44 8 26 38h12M45 30h7" fill="none" stroke="#fffab2" stroke-width="3"/></g></svg><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>대결</span></button><button type="button" data-v2-nav="ranking"><svg viewBox="0 0 80 72" aria-hidden="true" class="vp-badge" stroke-linejoin="round" stroke-linecap="round"><defs><linearGradient id="vp-cup" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff577"/><stop offset="1" stop-color="#ffae1d"/></linearGradient></defs><g fill="url(#vp-cup)" stroke="#cd7d24" stroke-width="2.4"><path d="M26 16H6Q4 41 30 43M53 16h21Q76 41 50 43" fill="none" stroke-width="9"/><path d="M26 15H6Q4 40 30 42M53 15h21Q76 40 50 42" fill="none" stroke="#ffd64c" stroke-width="5"/><path d="M35 41h10v8q0 6 11 8l-2 5H26l-2-5q11-2 11-8Z"/><rect x="21" y="56" width="38" height="10" rx="4" fill="#c68152" stroke="#9e5730"/><rect x="29" y="57" width="22" height="7" rx="2" stroke-width="1.2"/><path d="M18 8h44q0 38-22 38T18 8Z"/><path d="M23 12q0 16 5 21" fill="none" stroke="#fff8ab" stroke-width="4"/><rect x="14" y="5" width="52" height="9" rx="4.5"/><path d="M40 17l4 7 8 1-6 6 1.5 8-7.5-4-7.5 4 1.5-8-6-6 8-1Z" fill="#fffaca" stroke="#ee9515" stroke-width="1.8"/></g></svg><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><span>순위</span></button></nav>
   <footer class="page-footer"><span>VEGGIE PANG · BATMUNGCHI</span><span>✿</span><span>햇살은 함께 나눌수록 커져요</span></footer>
 </div>
 

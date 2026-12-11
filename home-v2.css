@@ -481,7 +481,7 @@ body[data-v2-screen=home] .page-footer,body[data-v2-screen=garden] .page-footer{
 .competition-board-preview .preview-terrain[data-floor]::after{content:attr(data-floor);position:absolute;left:0;bottom:0;display:grid;place-items:center;width:11px;height:11px;box-sizing:border-box;border:1.5px solid #c49b37;border-radius:3px;background:#ffe7a0;box-shadow:inset 0 0 0 1px #fff5ce;color:#725824;font:800 8px/1 system-ui}
 
 
-.competition-board-preview .preview-blocker-hp[data-charge]:not([data-charge=""]){top:0;bottom:auto;right:0;min-width:17px;min-height:11px;border-color:#426b9c;background:#f3f7ff;color:#315b88;font-size:7px;letter-spacing:-.2px}
+.competition-board-preview .preview-blocker-hp[data-charge]:not([data-charge=""]){top:0;bottom:auto;right:0;min-width:20px;min-height:14px;border-color:#426b9c;background:#f3f7ff;color:#315b88;font-size:10px;letter-spacing:0}
 .competition-board-preview .preview-blocker-hp[data-charge="1"]{background:#315f98;color:#fff3bf}
 .competition-board-preview .preview-art[data-contents="row"]+.preview-blocker-hp{border-color:#be8c2e;background:#fff1bf;color:#83530e}
 .competition-board-preview .preview-art[data-contents="frost"]+.preview-blocker-hp{border-color:#6eacd0;background:#e2f5ff;color:#326b94}

@@ -67,7 +67,7 @@
       return {...from,x:from.x+driftX,y:from.y+driftY+lift,sx,sy,a:from.a+9*smooth(t/238),o:from.o*(1-smooth((t-94)/144))};
     };
   }
-  const specialNames = { row:'가로 팡빛', col:'세로 팡빛', bomb:'씨앗 폭탄', rainbow:'무지개 팡빛' };
+  const specialNames = { row:'가로 블록', col:'세로 블록', bomb:'폭탄 블록', rainbow:'무지개 블록' };
   let nextInstance = 0;
 
   class LumiBoard {
@@ -150,7 +150,9 @@
     _canChoose(p) {
       if(!this._active(p))return false;
       const tile=this.snapshot?.board?.[p.r]?.[p.c];
-      return Boolean(tile ? !this.blastMode||tile.kind!=='delivery' : this.snapshot?.blockers?.[p.r]?.[p.c]&&(!this.blastMode||this.blastItem!=='trap-tool'));
+      // A trap tool clears the cell overlay without removing its parcel.
+      const trappedDelivery=this.blastItem==='trap-tool'&&this.snapshot?.traps?.[p.r]?.[p.c];
+      return Boolean(tile ? !this.blastMode||tile.kind!=='delivery'||trappedDelivery : this.snapshot?.blockers?.[p.r]?.[p.c]&&(!this.blastMode||this.blastItem!=='trap-tool'));
     }
     _canSwap(p) {
       return Boolean(this._active(p)&&this.snapshot?.board?.[p.r]?.[p.c]
@@ -504,7 +506,7 @@
         const bud=Number(snapshot.buds?.[r]?.[c]) || 0,terrain=snapshot.terrain?.[r]?.[c],duelHazard=(snapshot.duelHazards||[]).find(h=>h.r===r&&h.c===c);
         node.dataset.frozen=String(['frost','crate'].includes(terrain?.kind));
         const delivery=tile.kind==='delivery',physicalDelivery=Array.isArray(snapshot.deliveryExits);
-        const label=delivery?'운반물, 아래 화살표 출구로 내려보내세요':root.LumiArt.names[tile.type];
+        const label=delivery?'씨앗, 아래 화살표까지 내려보내세요':root.LumiArt.names[tile.type];
         node.setAttribute('aria-label',(r+1)+'행 '+(c+1)+'열, '+label+(tile.special?', '+(specialNames[tile.special]||tile.special):'')+(bud?', '+(physicalDelivery?'바닥':'꽃봉오리')+' '+bud+'겹':'')+(terrain?', '+(terrain.kind==='weed'?'잡초':terrain.kind==='crate'?'상자, 교환 불가':'서리, 교환 불가')+' '+terrain.hp+'겹':'')+(!physicalDelivery&&(snapshot.delivery||[]).some(s=>s.r===r&&s.c===c)?r===this.rows-1?', 씨앗 전달 완료':', 금빛 씨앗, 아래 '+(this.rows-1-r)+'칸 남음':'')+(snapshot.traps?.[r]?.[c]?', 덩굴 함정, 도구로 해제':''));
         node.setAttribute('aria-disabled',String(this.disabled));
         if(duelHazard)node.setAttribute('aria-label',node.getAttribute('aria-label')+(duelHazard.kind==='vine'?', 대결 덩굴, 교환 불가, 아이템으로 해제':', 대결 서리, 교환 불가, '+(duelHazard.turns||1)+'턴 뒤 해제'));
@@ -753,7 +755,8 @@
       for(const node of this._interactiveNodes()){
         const r=Number(node.dataset.r),c=Number(node.dataset.c),dr=position?Math.abs(r-position.r):99,dc=position?Math.abs(c-position.c):99;
         const footprint=item==='hammer'||item==='trap-tool'?dr===0&&dc===0:item==='leaf'?dr+dc<=1:item==='drill'?dc===0:item==='boomerang'?dr===0:item==='prism'?this.snapshot?.board?.[r]?.[c]?.type===color:dr<=1&&dc<=1;
-        node.classList.toggle('blast-preview',Boolean(this.blastMode&&position&&footprint&&this._active({r,c})&&node.dataset.kind!=='delivery'));
+        const targetable=node.dataset.kind!=='delivery'||item==='trap-tool'&&this.snapshot?.traps?.[r]?.[c];
+        node.classList.toggle('blast-preview',Boolean(this.blastMode&&position&&footprint&&this._active({r,c})&&targetable));
       }
     }
     showHint(move) { this.clearHints(); if(!move || this.disabled) return; this.select(null); for(const p of [move.from,move.to]) this._nodeAt(p)?.classList.add('is-hint'); }

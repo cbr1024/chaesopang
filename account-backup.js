@@ -7,6 +7,8 @@
   const VERSION = 1, ITERATIONS = 250000, MAX_BYTES = 20 * 1024 * 1024;
   const TRANSACTION_KEY = 'lumi.backup.transaction.v1';
   const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+  const futureCompetitionLayout=state=>typeof state?.layoutRevision==='string'&&
+    !(root.LumiCompetitionEngine?.LAYOUT_REVISIONS||['competition-v2','competition-v3']).includes(state.layoutRevision);
   const integer=(value,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
   const exact=(value,keys)=>record(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.prototype.hasOwnProperty.call(value,key));
   const fail=(message,unsupported=false)=>{const error=Error(message);error.code=unsupported?'BACKUP_VERSION_UNSUPPORTED':'BACKUP_DATA_INVALID';throw error;};
@@ -90,12 +92,12 @@
       if(!record(entry))continue;
       const run=entry.run,gameplay=run?.gameplay||run?.options?.gameplay||'legacy';
       const maxVersion=gameplay==='competition-v1'?3:gameplay==='campaign-v2'?2:1;
-      if(entry.version>(gameplay==='competition-v1'?2:1)||run?.version>maxVersion||run?.options?.scoringVersion>4||!['legacy','campaign-v2','competition-v1'].includes(gameplay))fail('더 새로운 플레이 기록은 현재 앱에서 복원할 수 없어요.',true);
+      if(entry.version>(gameplay==='competition-v1'?3:1)||run?.version>maxVersion||run?.options?.scoringVersion>4||gameplay==='competition-v1'&&futureCompetitionLayout(run?.options)||!['legacy','campaign-v2','competition-v1'].includes(gameplay))fail('더 새로운 플레이 기록은 현재 앱에서 복원할 수 없어요.',true);
       if(typeof entry.checkpoint==='string'){
         let state;try{state=JSON.parse(entry.checkpoint);}catch{continue;}
-        const maxState=gameplay==='competition-v1'?6:gameplay==='campaign-v2'?4:3;
+        const maxState=gameplay==='competition-v1'?(root.LumiCompetitionEngine?.STATE_VERSION||7):gameplay==='campaign-v2'?4:3;
         const revisions=gameplay==='competition-v1'?['competition-v1']:gameplay==='campaign-v2'?['campaign-v2-a','campaign-v2-b','campaign-v2-c']:null;
-        if(state?.version>maxState||state?.scoringVersion>4||revisions&&typeof state?.rulesRevision==='string'&&!revisions.includes(state.rulesRevision))fail('더 새로운 이어하기 기록은 현재 앱에서 복원할 수 없어요.',true);
+        if(state?.version>maxState||state?.scoringVersion>4||gameplay==='competition-v1'&&futureCompetitionLayout(state)||revisions&&typeof state?.rulesRevision==='string'&&!revisions.includes(state.rulesRevision))fail('더 새로운 이어하기 기록은 현재 앱에서 복원할 수 없어요.',true);
       }
     }
     if(Object.keys(journal).some(key=>!['version','identity','current','pending','suspended','lastResult','rejected','archives','authError'].includes(key)))fail('랭킹 기록에 확인할 수 없는 항목이 있어요.');
@@ -113,7 +115,7 @@
     const validateEntry=(entry,suspended=false)=>{
       if(!record(entry)||!record(entry.run)||Object.keys(entry).some(key=>!['version','run','actions','checkpoint','updatedAt','queuedAt','completed'].includes(key)))fail('플레이 기록 형식을 확인해 주세요.');
       const run=entry.run,gameplay=run.gameplay||run.options?.gameplay||'legacy';
-      if(entry.version!==undefined&&!(gameplay==='competition-v1'?[1,2]:[1]).includes(entry.version))fail('더 새로운 플레이 기록은 현재 앱에서 복원할 수 없어요.',true);
+      if(entry.version!==undefined&&!(gameplay==='competition-v1'?[1,2,3]:[1]).includes(entry.version))fail('더 새로운 플레이 기록은 현재 앱에서 복원할 수 없어요.',true);
       if(!['legacy','campaign-v2','competition-v1'].includes(gameplay)||run.options?.gameplay&&run.options.gameplay!==gameplay)fail('지원하지 않는 플레이 규칙이에요.',true);
       const maxVersion=gameplay==='competition-v1'?3:gameplay==='campaign-v2'?2:1;
       if(run.version!==undefined&&run.version>maxVersion||run.options?.scoringVersion>4)fail('더 새로운 플레이 규칙은 현재 앱에서 복원할 수 없어요.',true);
@@ -129,8 +131,8 @@
       if(entry.checkpoint!=null){
         if(typeof entry.checkpoint!=='string')fail('이어하기 기록 형식이 올바르지 않아요.');
         let state;try{state=JSON.parse(entry.checkpoint);}catch{fail('이어하기 기록이 손상됐어요.');}
-        const maxState=gameplay==='competition-v1'?6:gameplay==='campaign-v2'?4:3;
-        if(state?.version>maxState||state?.scoringVersion>4||gameplay==='competition-v1'&&typeof state?.rulesRevision==='string'&&state.rulesRevision!=='competition-v1')fail('더 새로운 이어하기 기록은 현재 앱에서 복원할 수 없어요.',true);
+        const maxState=gameplay==='competition-v1'?(root.LumiCompetitionEngine?.STATE_VERSION||7):gameplay==='campaign-v2'?4:3;
+        if(state?.version>maxState||state?.scoringVersion>4||gameplay==='competition-v1'&&futureCompetitionLayout(state)||gameplay==='competition-v1'&&typeof state?.rulesRevision==='string'&&state.rulesRevision!=='competition-v1')fail('더 새로운 이어하기 기록은 현재 앱에서 복원할 수 없어요.',true);
         try{root.LumiProgress.validateGameSnapshot(state,gameplay);}catch{fail('이어하기 기록을 검증하지 못했어요.');}
       }
     };

@@ -20,7 +20,7 @@
   };
   const METRICS = freeze({
     clearedTotal: { label: '모은 빛모습', unit: '개', limit: 1000000 },
-    maxCombo: { label: '최고 연쇄', unit: '연쇄', limit: 65 },
+    maxCombo: { label: '최대 콤보', unit: '콤보', limit: 65 },
     specialsCreated: { label: '만든 특수 팡빛', unit: '개', limit: 10000 },
     specialsActivated: { label: '사용한 특수 팡빛', unit: '개', limit: 10000 },
     budsBloomed: { label: '깨운 봉오리', unit: '개', limit: 36 },

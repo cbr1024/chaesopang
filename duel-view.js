@@ -26,12 +26,12 @@
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 
   function actionText(action){
-    if(!action)return '내가 움직이면 컴퓨터도 한 수 둬요';
+    if(!action)return '내가 움직이면 컴퓨터도 움직여요.';
     let text;
-    if(action.kind==='play')text='퍼즐 연결';
+    if(action.kind==='play')text='블록 교환';
     else if(action.kind==='attack')text=action.id==='shield'?'방패 준비':action.id==='vine'?'덩굴 2칸 보냄':'서리 2칸 보냄';
     else if(action.kind==='item')text=action.id==='trap-tool'?'잠긴 칸 1개 해제':(itemNames[action.id]||'도구')+' 사용';
-    else if(action.kind==='pass')text=action.reason==='locked-cells'?'잠긴 칸 때문에 한 턴 쉼':action.reason==='no-legal-move'?'연결할 수가 없어 한 턴 쉼':action.reason==='action-unavailable'?'쓸 수 있는 행동이 없어 한 턴 쉼':'한 턴 쉼';
+    else if(action.kind==='pass')text=action.reason==='locked-cells'?'잠긴 칸 때문에 한 턴 쉼':action.reason==='no-legal-move'?'맞출 블록이 없어 한 턴 쉼':action.reason==='action-unavailable'?'수행할 수 없어 한 턴 쉼':'한 턴 쉼';
     else text='행동 완료';
     if(Number.isSafeInteger(action.scoreGain)&&action.scoreGain>=0)text+=' · '+(action.scoreGain?'+'+fmt(action.scoreGain)+'점':'점수 유지');
     else if(action.kind==='attack'||action.kind==='pass'||action.id==='trap-tool')text+=' · 점수 유지';
@@ -49,7 +49,7 @@
       cpuLabel:action?'컴퓨터 · '+cpuTurn+'턴':'컴퓨터 연습',
       actionText:actionText(action),
       finished:Boolean(state.finished),
-      finishText:state.endedReason==='time'?'시간 종료 · 현재 점수로 결과를 확인해요':'대결 종료 · 결과를 확인해요',
+      finishText:state.endedReason==='time'?'시간 종료':'대결 종료',
       playerShield:Boolean(player.shield),opponentShield:Boolean(opponent.shield),
       lockedCells:(state.opponentHazards||[]).length,
       previewText:'컴퓨터 '+cpuTurn+'턴 완료 · 잠긴 칸 '+(state.opponentHazards||[]).length+'개'

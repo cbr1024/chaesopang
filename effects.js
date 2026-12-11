@@ -732,7 +732,7 @@
       this.musicEnabled = true;
       this.sfxEnabled = true;
       this.volume = 0.7;
-      this.musicVolume = 0.45;
+      this.musicVolume = 0.66;
       this.bpm = 120;
       this.paused = false;
       this.feverActive = false;
@@ -761,7 +761,7 @@
 
     setEnabled(enabled) {
       this.enabled = !!enabled;
-      if (this.enabled) this.unlock();
+      if (this.enabled) { if (this.context) this.unlock(); }
       else {
         this._stopMusic(false); this._stopGroup('sfx');
         this._ramp(this.master && this.master.gain, 0, 0.02);
@@ -771,7 +771,7 @@
 
     setMusicEnabled(enabled) {
       this.musicEnabled = !!enabled;
-      if (this.musicEnabled) this.unlock();
+      if (this.musicEnabled) { if (this.context) this.unlock(); }
       else this._stopMusic(false);
       return this.musicEnabled;
     }
@@ -805,7 +805,7 @@
       this.master = ctx.createGain(); this.master.gain.value = this.volume;
       this.musicBus = ctx.createGain(); this.musicBus.gain.value = 1;
       this.musicGain = ctx.createGain(); this.musicGain.gain.value = this.musicVolume;
-      this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = 0.8;
+      this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = 1.32;
       this.musicBus.connect(this.musicGain); this.musicGain.connect(this.master); this.sfxBus.connect(this.master);
       const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 8200; filter.Q.value = 0.3;
       const compressor = ctx.createDynamicsCompressor();
@@ -819,18 +819,28 @@
       for (let i = 0; i < data.length; i++) { seed = (seed * 16807) % 2147483647; data[i] = seed / 1073741824 - 1; }
       ctx.onstatechange = () => {
         if (ctx.state === 'running') this._startMusic();
-        else if (ctx.state === 'suspended') this._stopMusic(false);
+        else this._stopMusic(false);
       };
     }
 
     unlock() {
       if (!this.enabled || this.paused || !this._visible() || this._destroyed) return;
       try {
+        if (this.context?.state === 'closed') {
+          this._stopMusic(false); this._stopGroup('sfx');
+          this.context.onstatechange = null;
+          this.context = null;
+        }
         this._createContext();
         if (!this.context) return;
         this._ramp(this.master.gain, this.volume, 0.025);
         if (this.context.state === 'running') this._startMusic();
-        else if (this.context.state === 'suspended') this.context.resume().then(() => this._startMusic()).catch(() => {});
+        else if (['suspended','interrupted'].includes(this.context.state)) {
+          const ctx = this.context;
+          ctx.resume().then(() => {
+            if (this.context === ctx && ctx.state === 'running') this._startMusic();
+          }).catch(() => {});
+        }
       } catch (_) { /* Sound is optional; a restricted audio device never interrupts play. */ }
     }
 
@@ -1071,7 +1081,9 @@
         const t = this.context.currentTime + 0.012;
         const note = (midi, offset = 0, length = 0.3, level = 0.12, timbre = 'marimba') => this._pluck(midi, t + offset, length, level, 'sfx', timbre);
         switch (kind) {
-          case 'button': case 'select': note(79, 0, 0.1, 0.065, 'keys'); break;
+          case 'start': note(72,0,.16,.11,'wood'); note(76,.065,.18,.09,'wood'); note(79,.135,.27,.095,'glass'); break;
+          case 'button': note(76,0,.10,.1,'wood');note(83,.044,.13,.07,'felt');break;
+          case 'select': note(79,0,.12,.09,'keys');break;
           case 'swap': note(72, 0, 0.13, 0.07, 'keys'); note(79, 0.05, 0.16, 0.06, 'keys'); break;
           case 'invalid': note(64, 0, 0.13, 0.07, 'keys'); note(62, 0.08, 0.18, 0.065, 'keys'); break;
           case 'match': {
