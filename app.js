@@ -5,6 +5,18 @@
   // A required asset failure already owns the startup retry screen. Do not
   // construct partial game models, register accounts or autosave behind it.
   if(window.LumiEntryBootstrap?.failure)return;
+  const duelsEnabled=window.LumiConfig?.duelsEnabled===true;
+  document.body.dataset.duelsEnabled=String(duelsEnabled);
+  const duelNav=$('v2-nav').querySelector('[data-v2-nav="duels"]');
+  duelNav.hidden=!duelsEnabled;
+  if(!duelsEnabled){
+    const nav=$('v2-nav'),home=nav.querySelector('[data-v2-nav="home"]');
+    home.insertAdjacentHTML('afterbegin',"<svg viewBox=\"0 0 80 72\" aria-hidden=\"true\" class=\"vp-badge\" stroke-linejoin=\"round\"><defs><linearGradient id=\"vp-game\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop stop-color=\"#c2eaff\"/><stop offset=\"1\" stop-color=\"#648de9\"/></linearGradient></defs><rect x=\"7\" y=\"8\" width=\"66\" height=\"59\" rx=\"19\" fill=\"#526eba\" stroke=\"#425baa\" stroke-width=\"2.5\"/><rect x=\"7\" y=\"5\" width=\"66\" height=\"57\" rx=\"19\" fill=\"url(#vp-game)\" stroke=\"#526cbb\" stroke-width=\"2.5\"/><path d=\"M17 21Q17 13 26 13H53\" stroke=\"#f5fcff\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M30 20Q27 19 27 23V47Q27 51 31 49L55 36Q58 34 55 32Z\" fill=\"#fffbeb\" stroke=\"#5274bd\" stroke-width=\"2.3\"/><path d=\"M31 25V42\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>");
+    const stages=document.createElement('button');
+    stages.type='button';stages.dataset.v2Nav='map';stages.setAttribute('aria-haspopup','dialog');stages.setAttribute('aria-controls','modal');
+    stages.innerHTML=LumiHome.mapBadge()+'<svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span>단계</span>';
+    duelNav.after(stages);
+  }
   window.LumiEntry?.stage('records');
   let sessionInterrupted=false, interruptSession=()=>{};
   function blockSession(reason='blocked') {
@@ -1000,6 +1012,7 @@
     LumiHome.render($('v2-home'),{profile,level:next,definition:activeDefinition(next),active,resuming:active&&hasCampaignProgress(),busy,ranked:active&&Boolean(ranking.restoreRun(storedSession.game)),identity:ranking.getIdentity()||{nickname:competition.nickname},preview:storedSession?.game,view:screen,chapter:Math.ceil(next/10),act:homeAct});
   }
   function setScreen(next,focus=true,fromOnline=false){
+    if(!duelsEnabled&&['duels','online'].includes(next))return;
     if(sessionInterrupted||busy||backupBusy||recoveryBusy)return;
     if(screen==='online'&&next!=='online'&&!fromOnline&&onlineController?.isOpen){onlineController.requestLeave();return;}
     if(screen==='online'&&next!=='online')onlineController?.close();
@@ -1019,6 +1032,7 @@
   function homeMessage(message){const n=$('v2-home').querySelector('.v2-home-status');if(n)n.textContent=message;}
   function homeAct(action,value){
     if(sessionInterrupted||busy||modalType)return;
+    if(!duelsEnabled&&['duels','online-friend','online-random','online-ranking','competition','duel'].includes(action))return;
     unlockAudio();
     if(action==='play'||action==='main')resumeCampaign();
     else if(action==='online-friend')openOnline('friend');
@@ -1040,8 +1054,9 @@
     else if(['map','album'].includes(action))showModal(action);
   }
   function openOnline(entry='friend'){
+    if(!duelsEnabled||!onlineController)return;
     if(screen==='online'||sessionInterrupted||busy||backupBusy||recoveryBusy)return;
-    if(!ranking.getIdentity()){showModal('cult-profile');return;}
+    if(!ranking.getIdentity()&&!(entry==='random'&&LumiCpuDuelTest.enabled()&&hasNickname())){showModal('cult-profile');return;}
     onlineReturnScreen=screen==='ranking'?'ranking':screen==='duels'?'duels':'home';
     if(modalType)closeModal();
     setScreen('online');
@@ -1106,6 +1121,7 @@
     if(result.valid)selectedItem=null;playResult(result,before);
   }
   async function startDuel(resume=false){
+    if(!duelsEnabled)return;
     if(sessionInterrupted||busy||backupBusy||recoveryBusy||!sessionGuard.canWrite())return;
     let next;
     try{next=resume?LumiDuel.fromState(profile.duel):LumiDuel.create({type:0,opponentType:0});}
@@ -1286,6 +1302,7 @@
     $('modal-art').innerHTML=type===null?'':art(type,mood);
   }
   function showModal(type,data={}) {
+    if(!duelsEnabled&&['competition','duel-rules','duel-result','duel-restart'].includes(type))return;
     if(sessionInterrupted||recoveryBusy||backupBusy)return;
     if(busy){pendingModal={type,data};return;}
     if(type==='ranking'&&screen==='ranking'){if(modalType)closeModal();else rankingModal();return;}
@@ -1460,7 +1477,7 @@
     const identity=ranking.getIdentity();content.dataset.rankingAccount=identity?.id||'';
     if(!identity){rankingJoinModal(request);return;}
     content.innerHTML=
-      '<div class="ranking-kind"><strong>단계 순위</strong><button type="button" data-ranking-duels>대결 전적 <span aria-hidden="true">›</span></button></div>'+
+      (duelsEnabled?'<div class="ranking-kind"><strong>단계 순위</strong><button type="button" data-ranking-duels>대결 전적 <span aria-hidden="true">›</span></button></div>':'')+
       '<div class="rank-segments" role="group" aria-label="랭킹 범위"><button data-scope="campaign" aria-pressed="'+(rankScope==='campaign')+'">'+(rankGameplay==='competition-v1'?'최고 단계':'과거 기록')+'</button><button data-scope="stage" aria-pressed="'+(rankScope==='stage')+'">단계별</button></div>'+
       '<div class="rank-period" role="group" aria-label="랭킹 기간"><button data-period="week" aria-pressed="'+(rankPeriod==='week')+'">이번 주</button><button data-period="month" aria-pressed="'+(rankPeriod==='month')+'">이번 달</button><button data-period="all" aria-pressed="'+(rankPeriod==='all')+'">전체 기간</button></div>'+
       (rankScope==='stage'?'<label class="rank-stage-select"><span>단계 선택</span><input type="number" inputmode="numeric" id="ranking-stage" aria-label="랭킹 단계" min="1" max="'+(rankGameplay==='competition-v1'?TOTAL:50)+'" value="'+rankStage+'"></label>':'')+
@@ -2115,9 +2132,10 @@
   window.addEventListener('lumi:app-state',e=>{nativeActive=Boolean(e.detail.active);onlineController?.setActive(nativeActive&&!document.hidden&&!sessionInterrupted);syncPlayClock();if(sessionInterrupted){fx.setPaused(true);audio.suspend(true);return;}persist();audio.suspend(!e.detail.active||modalType==='pause');fx.setPaused(!e.detail.active||Boolean(modalType&&modalType!=='win'));if(!e.detail.active){clearHints();LumiMobile.stopFeedback?.();}else{retryRankings();}});
   window.addEventListener('online',retryRankings);
   document.addEventListener('click',event=>{const button=event.target.closest('[data-cult-action]');if(!button||button.disabled)return;if(button.dataset.cultAction==='profile')showModal('cult-profile');});
-  onlineController=LumiOnlineDuelUI.create({
+  if(duelsEnabled)onlineController=LumiOnlineDuelUI.create({
     container:$('online-screen'),request:(route,options)=>ranking.duelRequest(route,options),
     identity:()=>ranking.getIdentity(),buddyType:()=>0,
+    cpuTest:LumiCpuDuelTest.enabled()?LumiCpuDuelTest.create({nickname}):null,
     onExit:destination=>setScreen(destination==='home'?'home':onlineReturnScreen,true,true),
     onMainRanking:()=>{onlineController.close();setScreen('ranking',true,true);},
     audio,feedback:kind=>LumiMobile.feedback(kind)

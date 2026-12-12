@@ -61,9 +61,10 @@
     };
     return messages[code]|| (Number(error?.status)===401?messages.UNAUTHORIZED:Number(error?.status)===429?messages.RATE_LIMITED:'연결을 확인해 주세요. 진행 중인 대결은 그대로 이어집니다.');
   };
-  function create({container,request,identity,onExit,onMainRanking,audio,feedback}={}){
+  function create({container,request,identity,onExit,onMainRanking,audio,feedback,cpuTest}={}){
     if(!container||typeof request!=='function')throw new TypeError('Online duel UI needs a container and request function');
     let opened=false,active=true,disposed=false,generation=0,mode='friend',match=null,board=null,initialEntry=false;
+    let testSession=false;
     let viewKey='',flight=null,sending=false,animating=false,pending=null,selectedItem=null;
     let timer=0,pollTimer=0,clockAnchor=null,deadlineRefresh=false,inviteDraft='',composing=false;
     let connection='',message='',pollMessage='',initialFailed=false,period='week',rankRequest=0,rankLoading=false,ranking=null,stats=null;
@@ -76,7 +77,7 @@
     const isActive=()=>Boolean(match&&['matched','active'].includes(match.status));
     const inPlay=()=>Boolean(match?.status==='active'&&match.game&&!match.game.finished);
     const beforeStart=()=>inPlay()&&Number.isFinite(at(match.startsAt))&&now()<at(match.startsAt);
-    const canInput=()=>live()&&inPlay()&&!beforeStart()&&now()<at(match.endsAt)&&match.game.self.canAct&&!sending&&!pending&&!animating&&!confirm&&!needsSync&&navigator.onLine!==false;
+    const canInput=()=>live()&&inPlay()&&!beforeStart()&&now()<at(match.endsAt)&&match.game.self.canAct&&!sending&&!pending&&!animating&&!confirm&&!needsSync&&(testSession||navigator.onLine!==false);
     function say(text){message=text||'';setText('.onl-message',message);}
     function connectionText(text){connection=text||'';const el=q('.onl-connection');if(el){el.hidden=!connection;setText(el,connection);}}
     function recoveredConnection(){
@@ -129,7 +130,7 @@
     function rules(){
       const legacy=match?.game?.rulesRevision==='online-duel-1';
       const tools=legacy?'진행 중이던 판의 도구와 수량을 그대로 이어가요.':'두 사람 모두 망치 2개, 잠금 해제 4개, 덩굴 2개, 서리 1개, 방패 1개로 시작해요.';
-      return '<details class="onl-rules"><summary>대결 방법</summary><p>120초 동안 각자 15턴을 써요. 점수가 높은 쪽이 이기고, 같으면 무승부예요.</p><p>'+tools+' 교환과 아이템 사용은 한 번에 1턴이에요. 움직일 수 없을 때만 턴을 넘길 수 있어요.</p><p>망치는 원하는 한 칸을 제거해요. 해제 도구는 덩굴이나 서리만 한 칸 풀어요. 덩굴·서리는 상대 2칸을 잠그며, 예고 후 상대가 한 번 더 행동한 다음 도착해요. 덩굴은 도구로 풀고 서리는 두 번 행동하면 풀려요. 방패는 다음 방해 한 번을 막아요.</p><p>매치로 2배 게이지를 채우면 다음 블록 교환 3회 동안 매치 점수가 2배예요. 도구를 써도 2배의 남은 교환 횟수는 줄지 않아요.</p><p>친구 대결은 친선 전적, 랜덤 대결은 주간·월간·전체 순위에 기록돼요. 경기 중 나가면 기권패예요. 앱을 잠시 벗어나도 시간은 계속 흘러요.</p></details>';
+      return '<details class="onl-rules"><summary>대결 방법</summary><p>120초 동안 각자 15턴을 써요. 점수가 높은 쪽이 이기고, 같으면 무승부예요.</p><p>'+tools+' 교환과 아이템 사용은 한 번에 1턴이에요. 움직일 수 없을 때만 턴을 넘길 수 있어요.</p><p>망치는 원하는 한 칸을 제거해요. 해제 도구는 덩굴이나 서리만 한 칸 풀어요. 덩굴·서리는 상대 2칸을 잠그며, 예고 후 상대가 한 번 더 행동한 다음 도착해요. 덩굴은 도구로 풀고 서리는 두 번 행동하면 풀려요. 방패는 다음 방해 한 번을 막아요.</p><p>매치로 2배 게이지를 채우면 다음 블록 교환 3회 동안 매치 점수가 2배예요. 도구를 써도 2배의 남은 교환 횟수는 줄지 않아요.</p><p>'+(testSession?'컴퓨터와 하는 테스트는 순위와 전적에 반영되지 않아요. 앱을 잠시 벗어나도 시간은 계속 흘러요.':'친구 대결은 친선 전적, 랜덤 대결은 주간·월간·전체 순위에 기록돼요. 경기 중 나가면 기권패예요. 앱을 잠시 벗어나도 시간은 계속 흘러요.')+'</p></details>';
     }
     function scaffold(){
       container.classList.add('online-duel-screen');
@@ -142,7 +143,7 @@
       setText('.onl-title',mode==='random'?'랜덤 대결':mode==='resume'?'온라인 대결':'친구와 대결');
       const key=mode==='random'?'random-lobby':'friend-lobby';
       ensure(key,mode==='random'
-        ?'<section class="onl-lobby"><div class="onl-lobby-symbol">'+icon('shuffle')+'</div><p>대결 결과가 순위에 반영돼요.</p><button type="button" class="onl-primary" data-onl="queue">상대 찾기</button><button type="button" class="onl-secondary" data-onl="friend-lobby">친구 초대하기</button></section>'+rules()
+        ?'<section class="onl-lobby"><div class="onl-lobby-symbol">'+icon('shuffle')+'</div><p>'+(testSession?'컴퓨터 테스트 · 순위에 반영되지 않아요.':'대결 결과가 순위에 반영돼요.')+'</p><button type="button" class="onl-primary" data-onl="queue">상대 찾기</button><button type="button" class="onl-secondary" data-onl="friend-lobby">친구 초대하기</button></section>'+rules()
         :'<section class="onl-lobby"><div class="onl-lobby-symbol">'+icon('heart')+'</div><p>두 사람 모두 준비하면 시작해요.</p><button type="button" class="onl-primary" data-onl="invite">초대 코드 만들기</button><div class="onl-or" aria-hidden="true"><span>또는</span></div><form class="onl-join-form" novalidate><label for="onl-invite-input">받은 코드로 참여</label><div><input id="onl-invite-input" type="text" name="code" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="20" enterkeyhint="go" placeholder="초대 코드 12자리" aria-describedby="onl-code-help"><button type="submit" class="onl-secondary">참여</button></div><p id="onl-code-help">대소문자를 구분하지 않아요.</p></form></section>'+rules());
       const input=q('#onl-invite-input');if(input&&input.value!==inviteDraft)input.value=inviteDraft;
       controls();
@@ -173,7 +174,7 @@
     }
     function renderGame(skipBoard=false){
       setText('.onl-mode',match.mode==='friend'?'친선 대결':'랜덤 대결');
-      setText('.onl-title',match.mode==='friend'?'친구 대결':'랜덤 대결');
+      setText('.onl-title',match.testCpu?'랜덤 대결 · 테스트':match.mode==='friend'?'친구 대결':'랜덤 대결');
       const changed=ensure('game:'+match.id,gameMarkup());
       if(changed){
         // Both human duel modes show the real opponent board from the first frame.
@@ -243,9 +244,9 @@
       const result=match.result||match.game?.result||{},outcome=result.outcome||'draw';
       setText('.onl-mode',match.mode==='friend'?'친선 대결 결과':'랜덤 대결 결과');
       setText('.onl-title','대결 종료');
-      ensure('result:'+match.id,'<section class="onl-result" data-outcome="'+esc(outcome)+'"><span class="onl-result-medal">'+icon('trophy')+'</span><h2>'+({win:'승리!',loss:'패배',draw:'무승부'}[outcome]||'대결 종료')+'</h2><p class="onl-result-reason"></p><div class="onl-result-scores"><div><small>'+esc(match.self.nickname)+' · 나</small><strong>'+fmt(result.selfScore??match.game?.self?.score)+'</strong></div><span>VS</span><div><small>'+esc(match.opponent?.nickname||'상대')+'</small><strong>'+fmt(result.opponentScore??match.game?.opponent?.score)+'</strong></div></div><p class="onl-result-record">'+(match.mode==='friend'?'친선 전적에 기록됐어요. 랜덤 대결 순위에는 반영되지 않아요.':'랜덤 대결 순위에 반영됐어요.')+'</p><button type="button" class="onl-primary" data-onl="'+(match.mode==='friend'?'new-friend':'new-random')+'">'+(match.mode==='friend'?'새 친구 대결 만들기':'다른 상대와 대결')+'</button><button type="button" class="onl-secondary" data-onl="rank">대결 순위 · 전적 보기</button><button type="button" class="onl-quiet" data-onl="home">홈으로</button></section>');
+      ensure('result:'+match.id,'<section class="onl-result" data-outcome="'+esc(outcome)+'"><span class="onl-result-medal">'+icon('trophy')+'</span><h2>'+({win:'승리!',loss:'패배',draw:'무승부'}[outcome]||'대결 종료')+'</h2><p class="onl-result-reason"></p><div class="onl-result-scores"><div><small>'+esc(match.self.nickname)+' · 나</small><strong>'+fmt(result.selfScore??match.game?.self?.score)+'</strong></div><span>VS</span><div><small>'+esc(match.opponent?.nickname||'상대')+'</small><strong>'+fmt(result.opponentScore??match.game?.opponent?.score)+'</strong></div></div><p class="onl-result-record">'+(match.testCpu?'컴퓨터 테스트 · 순위에 반영되지 않아요.':match.mode==='friend'?'친선 전적에 기록됐어요. 랜덤 대결 순위에는 반영되지 않아요.':'랜덤 대결 순위에 반영됐어요.')+'</p><button type="button" class="onl-primary" data-onl="'+(match.mode==='friend'?'new-friend':'new-random')+'">'+(match.testCpu?'다시 대결':match.mode==='friend'?'새 친구 대결 만들기':'다른 상대와 대결')+'</button><button type="button" class="onl-secondary" data-onl="rank">대결 순위 · 전적 보기</button><button type="button" class="onl-quiet" data-onl="home">홈으로</button></section>');
       const reason=result.reason==='time'?'시간 종료':result.reason==='forfeit'?(outcome==='win'?'상대가 기권했어요.':'기권으로 대결을 마쳤어요.'):'양쪽 모두 15턴을 썼어요.';
-      setText('.onl-result-reason',reason);controls();
+      setText('.onl-result-reason',reason);if(match.testCpu)q('.onl-result [data-onl="rank"]').hidden=true;controls();
       if(resultCueId===match.id){
         resultCueId=null;
         audio?.play?.(outcome==='win'?'win':outcome==='loss'?'lose':'collect');
@@ -310,7 +311,8 @@
     }
     async function transport(route,options){
       if(flight)await flight.catch(()=>{});
-      const p=Promise.resolve().then(()=>request(route,options||{}));flight=p;
+      const transportRequest=testSession?cpuTest.request:request;
+      const p=Promise.resolve().then(()=>transportRequest(route,options||{}));flight=p;
       try{return await p;}finally{if(flight===p)flight=null;}
     }
     function schedulePoll(delay){
@@ -441,7 +443,7 @@
     }
     function syncLeaveCopy(){
       const forfeits=inPlay()&&!beforeStart();
-      setText('.onl-confirm-copy',forfeits?'지금 나가면 기권패로 기록돼요. 앱을 잠시 벗어나도 대결 시간은 계속 흘러요.':'아직 시작하지 않은 대결을 취소하고 이전 화면으로 돌아가요. 전적과 순위에는 반영되지 않아요.');
+      setText('.onl-confirm-copy',match?.testCpu?'테스트 대결을 종료해요. 순위와 전적에는 반영되지 않아요.':forfeits?'지금 나가면 기권패로 기록돼요. 앱을 잠시 벗어나도 대결 시간은 계속 흘러요.':'아직 시작하지 않은 대결을 취소하고 이전 화면으로 돌아가요. 전적과 순위에는 반영되지 않아요.');
       setText('[data-onl="leave"]',forfeits?'기권하고 나가기':'대결 취소하기');
     }
     function requestLeave(destination='parent'){
@@ -458,7 +460,7 @@
     function exit(){const destination=exitDestination;close();onExit?.(destination);}
     async function showRanking(){
       if(isActive()||match?.status==='waiting'){say('대결이 끝나면 순위를 볼 수 있어요.');return;}
-      clearTimers();mode='ranking';rankLoading=true;
+      clearTimers();testSession=false;mode='ranking';rankLoading=true;
       setText('.onl-mode','랜덤 대결');setText('.onl-title','대결 순위 · 전적');
       ensure('ranking','<section class="onl-rankings"><div class="onl-periods" role="group" aria-label="대결 순위 기간"><button type="button" data-onl="period" data-period="week">주간</button><button type="button" data-onl="period" data-period="month">월간</button><button type="button" data-onl="period" data-period="all">전체</button></div><div class="onl-rank-list" aria-live="polite"></div><div class="onl-own-rank"></div><section class="onl-records"><h2>내 대결 전적</h2><div class="onl-record-values"></div></section><details class="onl-ranking-info"><summary>순위 집계 안내</summary><p class="onl-rank-note">랜덤 대결의 승리 수 → 무승부 수 → 패배가 적은 순으로 정하고, 같은 전적은 공동 순위예요. 친구 대결은 친선 전적으로 따로 기록해요.</p><p class="onl-rank-note">주간은 한국 시간 월요일 오전 9시, 월간은 매월 1일 오전 9시에 시작해요. 대결을 시작한 기간에 기록돼요.</p></details><button type="button" class="onl-secondary" data-onl="main-ranking">퍼즐 순위</button><button type="button" class="onl-primary" data-onl="new-random">랜덤 대결 시작</button></section>');
       const gen=generation,requestNumber=++rankRequest,selectedPeriod=period;
@@ -501,16 +503,16 @@
     }
     function startNew(nextMode){
       if(sending||pending)return;
-      match=null;selectedItem=null;mode=nextMode;connectionText('');say('');deadlineRefresh=false;
+      match=null;selectedItem=null;mode=nextMode;testSession=Boolean(cpuTest&&nextMode==='random');connectionText('');say('');deadlineRefresh=false;
       renderLobby();if(nextMode==='random')mutate('/duels/queue',{buddyType:0});
     }
     async function open(nextMode='friend'){
       exitDestination='parent';
       if(disposed)return;
-      close();opened=true;active=true;initialEntry=true;mode=['friend','random','ranking','resume'].includes(nextMode)?nextMode:'friend';const gen=++generation;
+      close();opened=true;active=true;initialEntry=true;mode=['friend','random','ranking','resume'].includes(nextMode)?nextMode:'friend';testSession=Boolean(cpuTest&&mode==='random');const gen=++generation;
       scaffold();say('');connectionText('');setText('.onl-title','대결을 불러오는 중');
       ensure('loading','<section class="onl-loading" role="status"><span></span><p>진행 중인 대결을 확인하고 있어요.</p></section>');
-      if(!identity?.()){initialEntry=false;initialFailed=true;connectionText('닉네임을 등록한 뒤 대결할 수 있어요.');ensure('account','<section class="onl-lobby"><h2>닉네임을 등록해 주세요</h2><p>홈 위쪽의 닉네임을 누르면 등록할 수 있어요.</p><button type="button" class="onl-primary" data-onl="home">홈으로</button></section>');controls();return;}
+      if(!identity?.()&&!(testSession&&cpuTest.nickname())){initialEntry=false;initialFailed=true;connectionText('닉네임을 등록한 뒤 대결할 수 있어요.');ensure('account','<section class="onl-lobby"><h2>닉네임을 등록해 주세요</h2><p>홈 위쪽의 닉네임을 누르면 등록할 수 있어요.</p><button type="button" class="onl-primary" data-onl="home">홈으로</button></section>');controls();return;}
       try{
         let response=await transport('/duels/current');
         if(!live()||generation!==gen)return;
@@ -526,7 +528,7 @@
       }catch(error){if(live()&&generation===gen){initialEntry=false;initialFailed=true;connectionText('대결 정보를 불러오지 못했어요.');say(errorText(error));ensure('initial-error','<section class="onl-lobby"><h2>연결을 다시 확인해 주세요</h2><p>현재 대결을 확인한 뒤 참여할 수 있어요.</p><button type="button" class="onl-primary" data-onl="retry">다시 불러오기</button><button type="button" class="onl-secondary" data-onl="home">홈으로</button></section>');controls();}}
     }
     function close(){
-      opened=false;generation++;clearTimers();cancelAnimationFrame(inviteFitFrame);inviteFitFrame=0;dismissLeave();disposeBoard();
+      opened=false;testSession=false;generation++;clearTimers();cancelAnimationFrame(inviteFitFrame);inviteFitFrame=0;dismissLeave();disposeBoard();
       match=null;pending=null;sending=false;animating=false;selectedItem=null;viewKey='';clockAnchor=null;deadlineRefresh=false;needsSync=false;initialEntry=false;resultCueId=null;pollMessage='';
     }
     function setActive(value){
@@ -568,7 +570,7 @@
     const compositionEnd=event=>{if(event.target.matches('#onl-invite-input')){composing=false;inviteDraft=event.target.value;}};
     const keydown=event=>{if(event.target.matches('#onl-invite-input')&&event.key==='Enter'&&(event.isComposing||composing||event.keyCode===229))event.preventDefault();};
     const online=()=>{if(live())retry();};
-    const offline=()=>{if(live()){connectionText(inPlay()?'오프라인이에요. 대결 시간은 계속 흐릅니다.':'오프라인이에요. 연결되면 대결 상태를 다시 확인해요.');controls();}};
+    const offline=()=>{if(live()&&!testSession){connectionText(inPlay()?'오프라인이에요. 대결 시간은 계속 흐릅니다.':'오프라인이에요. 연결되면 대결 상태를 다시 확인해요.');controls();}};
     container.addEventListener('click',click);container.addEventListener('submit',submit);container.addEventListener('input',input);container.addEventListener('compositionstart',compositionStart);container.addEventListener('compositionend',compositionEnd);container.addEventListener('keydown',keydown);
     root.addEventListener('online',online);root.addEventListener('offline',offline);
     container.addEventListener('focusin',focusIn);root.addEventListener('resize',fitInviteInput,{passive:true});root.visualViewport?.addEventListener?.('resize',fitInviteInput,{passive:true});root.visualViewport?.addEventListener?.('scroll',fitInviteInput,{passive:true});

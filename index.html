@@ -82,10 +82,10 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <link rel="stylesheet" href="competition-ui.css?v=848512ed66d8">
 <link rel="stylesheet" href="competition-board.css?v=341884f95534">
 <link rel="stylesheet" href="competition-evolution.css?v=206c06c19572">
-<link rel="stylesheet" href="depth-ui.css?v=37f1377a9644">
+<link rel="stylesheet" href="depth-ui.css?v=d2013e189082">
 <link rel="stylesheet" href="depth-board.css?v=52a33e003780">
 <script defer src="entry-ui.js?v=143d8db79874"></script>
-<script defer src="game-config.js?v=c876d62aa0e1"></script>
+<script defer src="game-config.js?v=942326f250c0"></script>
 <script defer src="session-guard.js?v=b33599a50396"></script>
 <script defer src="mobile.js?v=d2347d924c11"></script>
 <script defer src="art.js?v=e0baac4ed630"></script>
@@ -115,14 +115,16 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
 <script defer src="board.js?v=0d76ad4dee46"></script>
 <script defer src="ranking-client.js?v=5a4b92678f58"></script>
 <script defer src="account-backup.js?v=95217dcee292"></script>
-<script defer src="home-v2.js?v=15decf8e0b16"></script>
+<script defer src="home-v2.js?v=5c23bc630c31"></script>
 <script defer src="cultivation-view.js?v=449d137de5ec"></script>
 <script defer src="cultivation-controller.js?v=66ddd6875ba9"></script>
 <script defer src="play-status.js?v=c8b5e6a41722"></script>
 <script defer src="play-clock.js?v=f2d6453628a0"></script>
 <script defer src="time-limit.js?v=b07ef694bd5b"></script>
-<script defer src="online-duel-ui.js?v=39ccc0d9dac2"></script>
-<script defer src="app.js?v=b97b51759fe7"></script>
+<script defer src="online-duel-core.js?v=b6de951fe8f1"></script>
+<script defer src="cpu-duel-test.js?v=13780be51b2c"></script>
+<script defer src="online-duel-ui.js?v=185818d99f80"></script>
+<script defer src="app.js?v=76497d2d763b"></script>
 </head>
 <body>
 <section id="startup-screen" class="startup-screen" role="dialog" aria-modal="true" aria-labelledby="startup-title" aria-describedby="startup-step" aria-busy="true" tabindex="-1" data-state="loading">
@@ -329,7 +331,7 @@ html.entry-pending body>:not(#startup-screen){display:none!important}
       <span class="side-footnote">SMALL SPROUTS, BRAVE HEARTS.</span>
     </aside>
   </main>
-  <nav id="v2-nav" class="v2-nav" aria-label="주 메뉴" hidden><button type="button" data-v2-nav="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>게임</span></button><button type="button" data-v2-nav="duels"><svg viewBox="0 0 80 72" aria-hidden="true" class="vp-badge" stroke-linejoin="round" stroke-linecap="round"><defs><linearGradient id="vp-vs" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#9ddfff"/><stop offset="1" stop-color="#5190f7"/></linearGradient></defs><g fill="url(#vp-vs)" stroke="#4262c7" stroke-width="2.4"><g transform="rotate(-12 26 32)"><path d="M7 12Q25 6 45 13L44 37Q43 48 26 60 9 48 7 37Z"/><path d="M13 18Q26 13 39 18L38 35Q38 43 26 52 14 43 13 35Z" stroke="#e6faff" fill="none" stroke-width="3"/></g><g transform="rotate(12 55 35)"><path d="M36 14Q54 8 74 15L73 39Q72 50 55 62 38 50 36 39Z" fill="#ff708c" stroke="#cf3970"/><path d="M42 20Q55 15 68 20L67 37Q67 45 55 54 43 45 42 37Z" stroke="#ffdbde" fill="none" stroke-width="3"/></g><path d="M44 5 22 41h14l-6 24 28-38H43L54 5Z" fill="#ffde41" stroke="#a96838" stroke-width="3"/><path d="M44 8 26 38h12M45 30h7" fill="none" stroke="#fffab2" stroke-width="3"/></g></svg><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>대결</span></button><button type="button" data-v2-nav="ranking"><svg viewBox="0 0 80 72" aria-hidden="true" class="vp-badge" stroke-linejoin="round" stroke-linecap="round"><defs><linearGradient id="vp-cup" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff577"/><stop offset="1" stop-color="#ffae1d"/></linearGradient></defs><g fill="url(#vp-cup)" stroke="#cd7d24" stroke-width="2.4"><path d="M26 16H6Q4 41 30 43M53 16h21Q76 41 50 43" fill="none" stroke-width="9"/><path d="M26 15H6Q4 40 30 42M53 15h21Q76 40 50 42" fill="none" stroke="#ffd64c" stroke-width="5"/><path d="M35 41h10v8q0 6 11 8l-2 5H26l-2-5q11-2 11-8Z"/><rect x="21" y="56" width="38" height="10" rx="4" fill="#c68152" stroke="#9e5730"/><rect x="29" y="57" width="22" height="7" rx="2" stroke-width="1.2"/><path d="M18 8h44q0 38-22 38T18 8Z"/><path d="M23 12q0 16 5 21" fill="none" stroke="#fff8ab" stroke-width="4"/><rect x="14" y="5" width="52" height="9" rx="4.5"/><path d="M40 17l4 7 8 1-6 6 1.5 8-7.5-4-7.5 4 1.5-8-6-6 8-1Z" fill="#fffaca" stroke="#ee9515" stroke-width="1.8"/></g></svg><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><span>순위</span></button></nav>
+  <nav id="v2-nav" class="v2-nav" aria-label="주 메뉴" hidden><button type="button" data-v2-nav="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>게임</span></button><button type="button" data-v2-nav="duels" hidden><svg viewBox="0 0 80 72" aria-hidden="true" class="vp-badge" stroke-linejoin="round" stroke-linecap="round"><defs><linearGradient id="vp-vs" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#9ddfff"/><stop offset="1" stop-color="#5190f7"/></linearGradient></defs><g fill="url(#vp-vs)" stroke="#4262c7" stroke-width="2.4"><g transform="rotate(-12 26 32)"><path d="M7 12Q25 6 45 13L44 37Q43 48 26 60 9 48 7 37Z"/><path d="M13 18Q26 13 39 18L38 35Q38 43 26 52 14 43 13 35Z" stroke="#e6faff" fill="none" stroke-width="3"/></g><g transform="rotate(12 55 35)"><path d="M36 14Q54 8 74 15L73 39Q72 50 55 62 38 50 36 39Z" fill="#ff708c" stroke="#cf3970"/><path d="M42 20Q55 15 68 20L67 37Q67 45 55 54 43 45 42 37Z" stroke="#ffdbde" fill="none" stroke-width="3"/></g><path d="M44 5 22 41h14l-6 24 28-38H43L54 5Z" fill="#ffde41" stroke="#a96838" stroke-width="3"/><path d="M44 8 26 38h12M45 30h7" fill="none" stroke="#fffab2" stroke-width="3"/></g></svg><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>대결</span></button><button type="button" data-v2-nav="ranking"><svg viewBox="0 0 80 72" aria-hidden="true" class="vp-badge" stroke-linejoin="round" stroke-linecap="round"><defs><linearGradient id="vp-cup" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff577"/><stop offset="1" stop-color="#ffae1d"/></linearGradient></defs><g fill="url(#vp-cup)" stroke="#cd7d24" stroke-width="2.4"><path d="M26 16H6Q4 41 30 43M53 16h21Q76 41 50 43" fill="none" stroke-width="9"/><path d="M26 15H6Q4 40 30 42M53 15h21Q76 40 50 42" fill="none" stroke="#ffd64c" stroke-width="5"/><path d="M35 41h10v8q0 6 11 8l-2 5H26l-2-5q11-2 11-8Z"/><rect x="21" y="56" width="38" height="10" rx="4" fill="#c68152" stroke="#9e5730"/><rect x="29" y="57" width="22" height="7" rx="2" stroke-width="1.2"/><path d="M18 8h44q0 38-22 38T18 8Z"/><path d="M23 12q0 16 5 21" fill="none" stroke="#fff8ab" stroke-width="4"/><rect x="14" y="5" width="52" height="9" rx="4.5"/><path d="M40 17l4 7 8 1-6 6 1.5 8-7.5-4-7.5 4 1.5-8-6-6 8-1Z" fill="#fffaca" stroke="#ee9515" stroke-width="1.8"/></g></svg><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><span>순위</span></button></nav>
   <footer class="page-footer"><span>VEGGIE PANG · BATMUNGCHI</span><span>✿</span><span>햇살은 함께 나눌수록 커져요</span></footer>
 </div>
 

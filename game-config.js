@@ -4,6 +4,7 @@
 window.LumiConfig = Object.freeze({
   "rankingApiBase": "https://ewtuueaaevsmtrrcpeee.supabase.co/functions/v1/veggiepang-ranking",
   "rankingTimeout": 6000,
+  "duelsEnabled": false,
   "ruleset": "lumi-f77b38bcf45aad26a7dc69b4",
   "campaignRuleset": "lumi-938a24807368aa4bbfe505e9",
   "competitionRuleset": "lumi-8b9f4e6ab1651d219f1ca13f",

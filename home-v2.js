@@ -79,17 +79,17 @@
           <button type="button" class="vp-go" data-action="main" aria-busy="${Boolean(busy)}"${disabled}><svg viewBox="0 0 28 30" fill="currentColor" aria-hidden="true"><path d="M3 5.5C3 2 6 .5 9 2l16 10c2.5 1.5 2.5 4.5 0 6L9 28c-3 1.5-6 0-6-3.5Z"/></svg><span>${label}</span></button>
         </section>
       </div>
-      <button class="vp-map" type="button" data-action="map" aria-label="단계 선택"${disabled}>${mapArt}<span>단계 선택</span></button>`;
+      ${root.LumiConfig?.duelsEnabled===true?`<button class="vp-map" type="button" data-action="map" aria-label="단계 선택"${disabled}>${mapArt}<span>단계 선택</span></button>`: ''}`;
   }
   function render(node,{profile,level,definition,active,resuming=active,busy,identity,preview,view='home',act}){
-    const duels=view==='duels',p=profile.competition,summary=root.LumiCompetitionProgress.summary(p),disabled=busy?' disabled':'';
+    const duels=root.LumiConfig?.duelsEnabled===true&&view==='duels',p=profile.competition,summary=root.LumiCompetitionProgress.summary(p),disabled=busy?' disabled':'';
     node.dataset.homeView=duels?'duels':'home';node.dataset.homeState=resuming?'resume':summary.highestLevel?'returning':'fresh';
     node.classList.add('simple-home');node.setAttribute('aria-label',duels?'대결':'게임');
     let content;
     if(duels){
       content='<header class="simple-duel-heading"><h1 tabindex="-1" id="v2-heading">대결</h1></header><section class="simple-match-list" aria-label="대결 선택">'+
       '<button type="button" class="simple-match is-friend" data-action="online-friend"'+disabled+'><span class="simple-match-copy"><strong>친구와 대결</strong><small>초대 코드로 참여</small></span><span class="simple-match-art">'+competitorIcon()+'</span></button>'+
-      '<button type="button" class="simple-match is-random" data-action="online-random"'+disabled+'><span class="simple-match-copy"><strong>랜덤 대결</strong><small>상대 자동 찾기</small></span><span class="simple-match-art">'+competitorIcon(true)+'</span></button></section>'+
+      '<button type="button" class="simple-match is-random" data-action="online-random"'+disabled+'><span class="simple-match-copy"><strong>랜덤 대결</strong><small>'+(root.LumiCpuDuelTest?.enabled()?'컴퓨터 매칭 · 테스트':'상대 자동 찾기')+'</small></span><span class="simple-match-art">'+competitorIcon(true)+'</span></button></section>'+
       '<button type="button" class="simple-practice" data-action="duel"'+disabled+'>'+icon('play')+'<span>컴퓨터와 연습</span></button>';
     }else{
       content=titleScene(profile,identity,level,resuming,busy,disabled);
@@ -97,5 +97,5 @@
     node.innerHTML=content+'<div class="v2-home-status" role="status" aria-live="polite"></div>';
     node.onclick=e=>{const button=e.target.closest('button[data-action]');if(button&&!button.disabled)act(button.dataset.action);};
   }
-  root.LumiHome=Object.freeze({render,portrait,boardPreview,describeStage,compactMark:()=>titleMark.replaceAll('vpTitle-','vpMini-')});
+  root.LumiHome=Object.freeze({render,portrait,boardPreview,describeStage,mapBadge:()=>mapArt,compactMark:()=>titleMark.replaceAll('vpTitle-','vpMini-')});
 })(globalThis);
