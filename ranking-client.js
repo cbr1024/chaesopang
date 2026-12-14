@@ -696,9 +696,14 @@
       return this._save();
     }
 
-    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay } = {}) {
+    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay, publicRead = false } = {}) {
       const query = new URLSearchParams({ scope, period, level: String(level), ...(gameplay ? {gameplay} : {}),...(gameplay===COMPETITION&&this.competitionRuleset?{ruleset:this.competitionRuleset}:{}) });
-      return this._validateGameplayResponse(await this._request('/leaderboard?' + query.toString()), gameplay);
+      const route='/leaderboard?'+query.toString();
+      // Public reads never require a new identity. Preserve a rejected credential
+      // and its journal; only the explicit nickname form can reconnect it.
+      const anonymous=publicRead&&(!this._identity||this.getRecoveryState().required);
+      try{return this._validateGameplayResponse(await this._request(route,{auth:!anonymous}),gameplay);}
+      catch(error){if(publicRead&&!anonymous&&error.authRequired)return this._validateGameplayResponse(await this._request(route,{auth:false}),gameplay);throw error;}
     }
 
     async claimWeekly(goalId, buddyType, weekKey) {
@@ -811,10 +816,10 @@
       return report;
     }
 
-    async reconnectIdentity({ confirmed = false, nickname = '' } = {}) {
+    async reconnectIdentity({ confirmed = false, nickname = '', allowSameName = false } = {}) {
       if (!confirmed) throw new RankingError('CONFIRM_RECONNECT', '기존 리그 기록을 따로 보관하고 새 리그 계정을 시작할지 확인해 주세요.', 409);
       const newName=String(nickname).normalize('NFKC').trim().replace(/ +/g,' ');
-      if (Array.from(newName).length<2||Array.from(newName).length>16||newName.toLowerCase()===this._identity?.player?.nickname?.normalize('NFKC').toLowerCase()) throw new RankingError('INVALID_NICKNAME','기존 계정과 다른 닉네임을 2~16자로 입력해 주세요.',400);
+      if (Array.from(newName).length<2||Array.from(newName).length>16||(!allowSameName&&newName.toLowerCase()===this._identity?.player?.nickname?.normalize('NFKC').toLowerCase())) throw new RankingError('INVALID_NICKNAME','기존 계정과 다른 닉네임을 2~16자로 입력해 주세요.',400);
       if (this._reconnecting) return this._reconnecting;
       this._assertWritable();
       if (!this.getRecoveryState().required) throw new RankingError('RECONNECT_NOT_REQUIRED', '현재 리그 계정은 다시 연결할 필요가 없어요.', 409);
@@ -828,7 +833,7 @@
         const archivedCount = this.pendingCount;
         const archiveKey = ARCHIVE_PREFIX + oldPlayerId + '.' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
         const identity = { token: value.token, player: value.player };
-        const next = { version: 1, identity, current: null, pending: [], lastResult: null, rejected: [], authError: null,
+        const next = { version: 1, identity, current: null, pending: [], suspended: [], lastResult: null, rejected: [], authError: null,
           archives: [...this._state.archives, { key: archiveKey, playerId: oldPlayerId, pendingCount: archivedCount, createdAt: Date.now() }] };
         try {
           if (!this._storage) throw new Error('No storage');

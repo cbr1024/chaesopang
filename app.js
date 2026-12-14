@@ -1250,11 +1250,19 @@
     $('modal-close').hidden=!hasNickname();
     modalHeader('',ranking.getIdentity()?'닉네임 변경':'닉네임 설정','idle',null);$('modal').classList.add('nickname-modal');
     const name=nickname()||ranking.getPendingRegistration()?.nickname||'';
-    $('modal-content').innerHTML='<form id="competition-profile-form" novalidate><label class="vp-name-limit" for="cult-nickname">닉네임은 2~16자까지 입력할 수 있어요.</label><input id="cult-nickname" name="nickname" autocomplete="off" spellcheck="false" value="'+esc(name)+'" placeholder="2~16자 입력" aria-label="닉네임 (2~16자)" aria-describedby="profile-status"><p id="profile-status" role="status"></p><button type="submit" data-cult-action="finish-profile" class="primary-button">'+(ranking.getIdentity()?'저장':'닉네임 등록')+'</button></form><p class="save-note">순위와 대결에 표시되는 이름이에요.</p>';
+    $('modal-content').innerHTML='<form id="competition-profile-form" novalidate><label class="vp-name-limit" for="cult-nickname">닉네임은 2~16자까지 입력할 수 있어요.</label><input id="cult-nickname" name="nickname" autocomplete="off" spellcheck="false" value="'+esc(name)+'" placeholder="2~16자 입력" aria-label="닉네임 (2~16자)" aria-describedby="profile-status"><p id="profile-status" role="status"></p><button type="submit" data-cult-action="finish-profile" class="primary-button">'+(ranking.getIdentity()?'저장':'닉네임 등록')+'</button></form>';
     $('competition-profile-form').addEventListener('submit',event=>{event.preventDefault();finishProfile(false);});
     $('cult-nickname').addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.isComposing||event.keyCode===229))event.preventDefault();});
     $('cult-nickname').addEventListener('focus',fitProfileControls);
+    $('cult-nickname').addEventListener('input',()=>{const input=$('cult-nickname');input.removeAttribute('aria-invalid');if($('competition-profile-form').querySelector('[data-reconnect="true"]'))profileReconnectPrompt();else $('profile-status').textContent='';});
+    if(ranking.getRecoveryState().required)profileReconnectPrompt();
     if(!ranking.getIdentity())modalButton('오프라인으로 시작',()=>finishProfile(true));
+  }
+  function profileReconnectPrompt(){
+    const status=$('profile-status'),button=$('competition-profile-form')?.querySelector('button[type="submit"]');
+    if(!status||!button)return;
+    status.textContent='닉네임을 다시 등록해 주세요. 게임 진행은 유지되며 이전 순위 기록은 옮겨지지 않아요.';
+    button.dataset.reconnect='true';button.textContent='다시 등록';
   }
   function fitProfileControls(){
     requestAnimationFrame(()=>{
@@ -1290,11 +1298,26 @@
     const buttons=[...$('modal').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);input.readOnly=true;
     status.textContent=localOnly?'저장 중…':'닉네임 확인 중…';
     try{
-      if(!localOnly){if(ranking.getIdentity())await ranking.setNickname(name);else await ranking.register(name);}
+      if(!localOnly){
+        if(ranking.getIdentity()){
+          const confirmed=$('competition-profile-form')?.querySelector('[data-reconnect="true"]');
+          try{await ranking.setNickname(name);}
+          catch(error){
+            if(error.code!=='INVALID_TOKEN')throw error;
+            if(!confirmed){profileReconnectPrompt();return;}
+            await ranking.reconnectIdentity({confirmed:true,nickname:name,allowSameName:true});
+            rankRun=null;rankSubmission=null;rankStartIssue=null;weeklyState=null;sidebarSignature='';companionSignature='';
+          }
+        }else await ranking.register(name);
+      }
       competition.nickname=ranking.getIdentity()?.nickname||name;competition.onboarded=true;
       if(!persist())throw Error('기기에 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요.');
       profileBusy=false;closeModal();renderHome();updateRankStatus();
-    }catch(error){status.textContent=error.code==='NICKNAME_TAKEN'?'이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.':error.message||'연결할 수 없어요. 다시 시도해 주세요.';}
+    }catch(error){
+      if(error.code==='NICKNAME_TAKEN'){status.textContent='이미 사용 중인 닉네임이에요.';input.setAttribute('aria-invalid','true');}
+      else if(error.code==='INVALID_TOKEN'){profileReconnectPrompt();}
+      else status.textContent=error.message||'닉네임을 저장하지 못했어요. 다시 시도해 주세요.';
+    }
     finally{profileBusy=false;input.readOnly=false;buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});if(input.isConnected&&modalType==='cult-profile')input.focus({preventScroll:true});}
   }
   function modalHeader(eyebrow,title,mood='idle',type=null) {
@@ -1390,12 +1413,8 @@
     if(mode==='duel'){$('rank-mode').textContent='컴퓨터 대결';$('rank-mode').classList.remove('connected');$('rank-mode').setAttribute('aria-label','컴퓨터와 겨루는 턴제 대결, 규칙 보기');return;}
     if(mode==='daily'){$('rank-mode').textContent='일일 도전';$('rank-mode').classList.remove('connected');$('rank-mode').setAttribute('aria-label','기기 내 일일 도전 기록 보기');return;}
     const active=Boolean(rankRun);
-    const recovery=ranking.getRecoveryState();
-    $('rank-mode').textContent=recovery.required?'계정 확인 필요':active?(['campaign-v2','competition-v1'].includes(rankRun.gameplay)?'순위':'이전 온라인 판'):rankStartIssue?.code==='RULESET_CHANGED'?'업데이트 필요':ranking.pendingCount?'전송 대기 '+ranking.pendingCount:'오프라인';
-    if(!recovery.required&&!ranking.pendingCount&&rankStartIssue?.code!=='RULESET_CHANGED'){
-      $('rank-mode').innerHTML=icon('trophy');
-      $('rank-mode').setAttribute('title','순위 보기');
-    }
+    $('rank-mode').innerHTML=icon('trophy');
+    $('rank-mode').setAttribute('title','순위 보기');
     $('rank-mode').classList.toggle('connected',active);
     $('rank-mode').setAttribute('aria-label',active?(['campaign-v2','competition-v1'].includes(rankRun.gameplay)?'주간·월간 순위 보기':'이전 게임 순위 보기'):rankStartIssue?.message||'내 순위 보기');
     if($('rank-mode').querySelector('svg'))$('rank-mode').setAttribute('aria-label','순위 보기');
@@ -1424,7 +1443,7 @@
     panel.hidden=!content;
   }
   async function retryRankings() {
-    if(sessionInterrupted||!ranking.pendingCount||rankRetry)return;
+    if(sessionInterrupted||!ranking.pendingCount||rankRetry||ranking.getRecoveryState().required)return;
     try {
       rankRetry=ranking.flushPending();
       const reply=await rankRetry;
@@ -1442,8 +1461,7 @@
   }
   function rankRow(entry,own=false){
     if(!entry)return '';
-    const current=rankGameplay==='competition-v1';
-    return '<li class="rank-row '+(own||entry.isYou?'is-you':'')+'"><span class="rank-position">'+entry.rank+'</span><span class="rank-person"><strong>'+esc(entry.nickname)+(entry.isYou?'<i>나</i>':'')+'</strong><small>'+(rankScope==='campaign'?(current?'최고 '+entry.highestLevel+'단계':entry.completedStages+'단계 완료'):'최고 점수')+'</small></span><strong class="rank-points">'+fmt(entry.score)+'<small>점</small></strong></li>';
+    return '<li class="rank-row '+(own||entry.isYou?'is-you':'')+'"><span class="rank-position">'+fmt(entry.rank)+'</span><span class="rank-person"><strong title="'+esc(entry.nickname)+'">'+esc(entry.nickname)+(entry.isYou||own?'<i>나</i>':'')+'</strong></span><span class="simple-rank-level">'+fmt(entry.highestLevel||0)+'</span><strong class="rank-points">'+fmt(entry.score)+'</strong></li>';
   }
   function renderCompetition(result){
     const own=result.own,rival=result.rival,card=$('ranking-competition'),current=rankGameplay==='competition-v1';
@@ -1470,44 +1488,20 @@
   function rankingVisible(){return modalType==='ranking'||screen==='ranking'&&!modalType;}
   function rankingContent(){return screen==='ranking'&&modalType!=='ranking'?$('ranking-content'):$('modal-content');}
   function rankingModal() {
-    const request=++rankRequest;
-    const inPage=screen==='ranking'&&!modalType,content=rankingContent();
-    const focused=document.activeElement,focusKey=content.contains(focused)?(focused.dataset.period?'[data-period="'+focused.dataset.period+'"]':focused.dataset.scope?'[data-scope="'+focused.dataset.scope+'"]':focused.id==='ranking-stage'?'#ranking-stage':focused.id==='ranking-gameplay'?'#ranking-gameplay':focused.id==='retry-ranking'?'#ranking-results':null):null;
+    const request=++rankRequest,inPage=screen==='ranking'&&!modalType,content=rankingContent();
+    const focusedPeriod=content.contains(document.activeElement)?document.activeElement.dataset.period:null;
     if(!inPage){$('modal').classList.add('wide','ranking-modal');modalHeader('','순위','happy',null);}
-    const identity=ranking.getIdentity();content.dataset.rankingAccount=identity?.id||'';
-    if(!identity){rankingJoinModal(request);return;}
-    content.innerHTML=
-      (duelsEnabled?'<div class="ranking-kind"><strong>단계 순위</strong><button type="button" data-ranking-duels>대결 전적 <span aria-hidden="true">›</span></button></div>':'')+
-      '<div class="rank-segments" role="group" aria-label="랭킹 범위"><button data-scope="campaign" aria-pressed="'+(rankScope==='campaign')+'">'+(rankGameplay==='competition-v1'?'최고 단계':'과거 기록')+'</button><button data-scope="stage" aria-pressed="'+(rankScope==='stage')+'">단계별</button></div>'+
-      '<div class="rank-period" role="group" aria-label="랭킹 기간"><button data-period="week" aria-pressed="'+(rankPeriod==='week')+'">이번 주</button><button data-period="month" aria-pressed="'+(rankPeriod==='month')+'">이번 달</button><button data-period="all" aria-pressed="'+(rankPeriod==='all')+'">전체 기간</button></div>'+
-      (rankScope==='stage'?'<label class="rank-stage-select"><span>단계 선택</span><input type="number" inputmode="numeric" id="ranking-stage" aria-label="랭킹 단계" min="1" max="'+(rankGameplay==='competition-v1'?TOTAL:50)+'" value="'+rankStage+'"></label>':'')+
-      '<div id="ranking-competition" class="competition-card" hidden></div>'+
-      '<section id="weekly-panel" class="weekly-panel" aria-label="주간 목표와 보상"></section>'+
-      '<div class="ranking-section-heading"><strong>상위 50명</strong><span id="ranking-population"></span></div>'+
-      '<div id="ranking-results" class="ranking-results" tabindex="-1" aria-live="polite"><div class="ranking-loading"><span class="mini-spinner"></span>순위 불러오는 중…</div></div>'+
-      '<div id="ranking-own"></div><p class="ranking-reset" id="ranking-reset"></p><p class="ranking-legacy" id="ranking-legacy"></p>'+
-      '<details class="ranking-profile"><summary>'+icon('settings')+'닉네임 변경 · 순위 기준</summary><form id="nickname-form" novalidate><label for="nickname-input">공개 닉네임</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" value="'+esc(identity?.nickname||'')+'" placeholder="닉네임 입력" required><button type="submit">저장</button></div><p id="nickname-status" role="status"></p></form><p>'+(rankGameplay==='competition-v1'?'최고 단계가 같으면 점수로 순위를 정해요. 점수도 같으면 공동 순위예요.':'이전 기록은 단계별 최고 점수를 합산해요.')+' </p><p>매주 월요일과 매달 1일 오전 9시(한국 시간)에 새 순위가 시작돼요. 시작 후 72시간 안에 보낸 기록은 게임을 시작한 주와 달에 반영돼요.</p><label for="ranking-gameplay">기록 종류</label><select id="ranking-gameplay">'+[['competition-v1','현재 기록'],['campaign-v2','이전 기록'],['legacy','초기 온라인 기록']].map(([value,label])=>'<option value="'+value+'" '+(rankGameplay===value?'selected':'')+'>'+label+'</option>').join('')+'</select></details>';
-    if(!inPage){$('modal-actions').replaceChildren();modalButton('게임으로 돌아가기',closeModal,true);}
+    content.dataset.rankingAccount=ranking.getIdentity()?.id||'';
+    content.innerHTML='<section class="simple-ranking">'+
+      (duelsEnabled?'<div class="ranking-kind"><button type="button" data-ranking-duels>대결 전적 <span aria-hidden="true">›</span></button></div>':'')+
+      '<div class="rank-period" role="group" aria-label="순위 기간">'+[['week','이번 주'],['month','이번 달'],['all','전체']].map(([value,label])=>'<button type="button" data-period="'+value+'" aria-pressed="'+(rankPeriod===value)+'">'+label+'</button>').join('')+'</div>'+
+      '<div class="simple-rank-table"><div class="simple-rank-heading"><span>순위</span><span>닉네임</span><span>단계</span><span>점수</span></div>'+
+      '<div id="ranking-results" class="ranking-results" tabindex="-1" aria-live="polite"><div class="ranking-loading"><span class="mini-spinner"></span>불러오는 중…</div></div></div><div id="ranking-own"></div></section>';
+    if(!inPage){$('modal-actions').replaceChildren();modalButton('닫기',closeModal,true);}
     content.querySelector('[data-ranking-duels]')?.addEventListener('click',()=>openOnline('ranking'));
-    for(const button of content.querySelectorAll('[data-scope]'))button.addEventListener('click',()=>{rankScope=button.dataset.scope;rankingModal();});
     for(const button of content.querySelectorAll('[data-period]'))button.addEventListener('click',()=>{rankPeriod=button.dataset.period;rankingModal();});
-    $('ranking-stage')?.addEventListener('change',e=>{const id=Number(e.target.value),max=rankGameplay==='competition-v1'?TOTAL:50;if(!Number.isSafeInteger(id)||id<1||id>max){e.target.setCustomValidity('1부터 '+max+'단계를 입력해 주세요.');e.target.reportValidity();return;}e.target.setCustomValidity('');rankStage=id;rankingModal();});
-    $('ranking-gameplay').addEventListener('change',e=>{rankGameplay=e.target.value;rankPeriod=rankGameplay==='competition-v1'?'week':'all';rankScope='campaign';rankStage=Math.min(rankStage,rankGameplay==='competition-v1'?TOTAL:50);rankingModal();});
-    $('nickname-form').addEventListener('submit',async e=>{
-      e.preventDefault();const button=e.target.querySelector('button');if(button.disabled)return;button.disabled=true;
-      try {
-        const name=rankingNicknameValue();
-        if(ranking.getIdentity())await ranking.setNickname(name);else await ranking.register(name);
-        syncNickname();
-        if(!rankingVisible()||request!==rankRequest)return;
-        $('nickname-status').textContent='닉네임을 변경했어요.';
-        loadRanking(request);
-      }catch(error){if(rankingVisible()&&request===rankRequest)rankingNicknameAlert(error.code==='NICKNAME_TAKEN'?'이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.':error.message||'이름을 저장하지 못했어요.');}
-      finally{if(button.isConnected)button.disabled=false;}
-    });
-    if(focusKey==='#ranking-gameplay')content.querySelector('.ranking-profile').open=true;
-    if(focusKey)content.querySelector(focusKey)?.focus({preventScroll:true});
-    renderWeekly();loadRanking(request);
+    if(focusedPeriod)content.querySelector('[data-period="'+focusedPeriod+'"]')?.focus({preventScroll:true});
+    loadRanking(request);
   }
   function rankingNicknameValue() {
     const name=$('nickname-input').value.normalize('NFKC').trim().replace(/ +/g,' '),length=Array.from(name).length;
@@ -1522,7 +1516,7 @@
     window.LumiEntry?.alert(message,{title:'닉네임을 확인해 주세요',focus:()=>$('nickname-input'),select:true});
   }
   function rankingJoinModal(request) {
-    rankingContent().innerHTML='<div class="ranking-banner"><span class="league-trophy">'+icon('trophy')+'</span><div><strong>닉네임 등록</strong></div></div><p>순위와 대결에 표시되는 이름이에요.</p><form id="nickname-form" class="ranking-profile" novalidate><label for="nickname-input">닉네임 (2~16자)</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" required placeholder="닉네임 입력"><button type="submit">등록</button></div><p id="nickname-status" role="status"></p></form><p class="save-note">다른 기기에서 이어 하려면 설정에서 백업 파일을 만들어 두세요.</p>';
+    rankingContent().innerHTML='<div class="ranking-banner"><span class="league-trophy">'+icon('trophy')+'</span><div><strong>닉네임 등록</strong></div></div><p>순위에 표시되는 이름이에요.</p><form id="nickname-form" class="ranking-profile" novalidate><label for="nickname-input">닉네임 (2~16자)</label><div><input id="nickname-input" name="nickname" minlength="2" autocomplete="off" spellcheck="false" required placeholder="닉네임 입력"><button type="submit">등록</button></div><p id="nickname-status" role="status"></p></form><p class="save-note">다른 기기에서 이어 하려면 설정에서 백업 파일을 만들어 두세요.</p>';
     if(modalType==='ranking')modalButton('게임으로 돌아가기',closeModal,true);
     $('nickname-form').addEventListener('submit',async e=>{
       e.preventDefault();const button=e.target.querySelector('button');if(button.disabled)return;button.disabled=true;const status=$('nickname-status');
@@ -1536,37 +1530,20 @@
     });
   }
   async function loadRanking(request) {
-    const fetchId=++rankFetch;
+    const fetchId=++rankFetch,period=rankPeriod;
     try {
-      if(ranking.pendingCount)retryRankings();
-      if(!ranking.getIdentity()){rankingModal();return;}
-      const [result,account]=await Promise.all([ranking.leaderboard({scope:rankScope,period:rankPeriod,level:rankStage,gameplay:rankGameplay}),ranking.getProfile({gameplay:rankGameplay})]);
-      if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch)return;
-      syncRewards(result);syncRewards(account);
-      $('ranking-competition').hidden=false;$('ranking-population').textContent=fmt(result.totalPlayers)+'명 참여';
-      $('ranking-results').innerHTML=result.entries.length?'<ol class="ranking-list">'+result.entries.map(e=>rankRow(e)).join('')+'</ol>':'<div class="ranking-empty"><span>'+icon('trophy')+'</span><strong>아직 등록된 기록이 없어요</strong></div>';
-      renderCompetition(result);renderWeekly();
-      $('ranking-own').innerHTML=result.neighbors?.length>1?'<div class="own-rank-label">내 앞뒤 순위</div><ol class="ranking-list ranking-neighbors">'+result.neighbors.map(e=>rankRow(e,e.isYou)).join('')+'</ol>':'';
-      $('ranking-legacy').textContent=(rankStartIssue?.code==='RULESET_CHANGED'?rankStartIssue.message+' ':'')+(account.legacyStats?.records?'이전 점수 규칙의 '+account.legacyStats.completedStages+'개 단계 기록과 해금은 그대로 보관 중이에요.':'');
-      const periodInfo=rankPeriod==='month'?result.month:result.week;
-      $('ranking-reset').textContent=rankPeriod==='all'?'':
-        (rankPeriod==='month'?'다음 월간 순위 · ':'다음 주간 순위 · ')+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(periodInfo.endsAt))+' (한국 시간)';
+      if(ranking.pendingCount&&!ranking.getRecoveryState().required)retryRankings();
+      const result=await ranking.leaderboard({scope:'campaign',period,gameplay:'competition-v1',publicRead:true});
+      if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch||!$('ranking-results'))return;
+      const rows=result.entries||[];
+      $('ranking-results').innerHTML=rows.length?'<ol class="ranking-list">'+rows.map(e=>rankRow(e)).join('')+'</ol>':'<div class="simple-rank-empty">아직 등록된 기록이 없어요.</div>';
+      $('ranking-own').innerHTML=result.own&&!rows.some(e=>e.playerId===result.own.playerId)?'<div class="own-rank-label">내 기록</div><ol class="ranking-list">'+rankRow(result.own,true)+'</ol>':'';
       updateRankStatus();
     }catch(error){
-      if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch)return;
-      const recovery=ranking.getRecoveryState();
-      if(recovery.required){
-        $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('help')+'</span><strong>계정 확인이 필요해요</strong><p>진행 상황과 보내지 못한 기록은 그대로예요.</p><button id="recover-ranking" class="secondary-button">계정 연결 방법</button></div>';
-        $('ranking-own').replaceChildren();$('ranking-reset').textContent='';
-        $('ranking-competition').replaceChildren();$('ranking-competition').hidden=true;renderWeekly(false);updateRankStatus();
-        $('recover-ranking').addEventListener('click',()=>showModal('ranking-recovery'));return;
-      }
-      const offlineTitle=error.code==='REQUEST_TIMEOUT'?'연결 시간이 초과됐어요':error.code==='NETWORK_ERROR'?'인터넷 연결을 확인해 주세요':'순위를 불러오지 못했어요';
-      const offlineMessage=error.code==='REQUEST_TIMEOUT'?'잠시 후 다시 연결해 주세요.':error.code==='NETWORK_ERROR'?'오프라인에서도 게임은 계속할 수 있어요.':esc(String(error.message||'오프라인에서도 게임은 계속할 수 있어요.').slice(0,160));
-      $('ranking-results').innerHTML='<div class="ranking-empty offline"><span>'+icon('flower')+'</span><strong>'+offlineTitle+'</strong><p>'+offlineMessage+'</p>'+(ranking.pendingCount?'<small>전송 대기 '+ranking.pendingCount+'개</small>':'')+'<button id="retry-ranking" class="secondary-button">다시 연결</button></div>';
-      $('ranking-own').replaceChildren();$('ranking-reset').textContent='';
-      $('ranking-competition').replaceChildren();$('ranking-competition').hidden=true;renderWeekly(false);
-      $('retry-ranking').addEventListener('click',rankingModal);
+      if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch||!$('ranking-results'))return;
+      $('ranking-results').innerHTML='<div class="simple-rank-empty"><p>순위를 불러오지 못했어요.</p><button type="button" id="retry-ranking" class="secondary-button">다시 시도</button></div>';
+      $('ranking-own').replaceChildren();
+      $('retry-ranking').addEventListener('click',()=>loadRanking(request));
     }
   }
   function rankingRecoveryModal() {
