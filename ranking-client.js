@@ -530,6 +530,12 @@
       return value;
     }
 
+    async checkNickname(name) {
+      const value=await this._request('/nickname/check',{method:'POST',auth:false,data:{nickname:name}});
+      if(value?.available!==true)throw new RankingError('INVALID_RESPONSE','닉네임 중복 여부를 확인하지 못했어요.');
+      return true;
+    }
+
     async setNickname(name) {
       if (!this._identity) return this.register(name);
       const value = await this._request('/nickname', { method: 'PATCH', data: { nickname: name } });

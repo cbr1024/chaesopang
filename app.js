@@ -1304,7 +1304,11 @@
           try{await ranking.setNickname(name);}
           catch(error){
             if(error.code!=='INVALID_TOKEN')throw error;
-            if(!confirmed){profileReconnectPrompt();return;}
+            if(!confirmed){
+              profileReconnectPrompt();
+              await ranking.checkNickname(name);
+              return;
+            }
             await ranking.reconnectIdentity({confirmed:true,nickname:name,allowSameName:true});
             rankRun=null;rankSubmission=null;rankStartIssue=null;weeklyState=null;sidebarSignature='';companionSignature='';
           }
