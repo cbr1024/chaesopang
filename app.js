@@ -1294,6 +1294,10 @@
     if(length<2||length>16||!/^[\p{L}\p{N}][\p{L}\p{N} _.-]*[\p{L}\p{N}]$/u.test(name)){
       status.textContent='닉네임은 2~16자예요. 처음과 끝은 글자나 숫자로 입력해 주세요.';input.setAttribute('aria-invalid','true');input.focus();return;
     }
+    const currentName=ranking.getIdentity()?.nickname;
+    if(!localOnly&&currentName&&!ranking.getRecoveryState().required&&name.toLowerCase()===currentName.normalize('NFKC').trim().replace(/ +/g,' ').toLowerCase()){
+      status.textContent='이미 사용 중인 닉네임이에요.';input.setAttribute('aria-invalid','true');input.focus();return;
+    }
     profileBusy=true;input.removeAttribute('aria-invalid');
     const buttons=[...$('modal').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);input.readOnly=true;
     status.textContent=localOnly?'저장 중…':'닉네임 확인 중…';
@@ -1354,19 +1358,11 @@
     else if(type==='goals') goalsModal();
     else if(type==='score-info') scoreInfoModal();
     else if(type==='pause') {
-      $('modal').classList.add('pause-modal');
+      $('modal').classList.add('pause-modal');$('modal-close').hidden=true;
       modalHeader('','일시 정지','sleep',null);
       $('modal-content').innerHTML='<p class="pause-summary">'+(mode==='duel'?'컴퓨터 대결 · '+duel.snapshot().remainingTurns+'턴 남음':mode==='daily'?'오늘의 도전 · '+game.moves+'턴 남음':level+'단계 · '+LumiPlayStatus.formatDuration(timeStatus().remainingMs,{countdown:true})+' · 교환 '+game.moves+'회 남음')+'</p>'+(storageNotice?'<p class="save-note" role="alert">저장하지 못했어요. 저장 공간을 확인해 주세요.</p>':'');
       modalButton('이어서 하기',closeModal,true);
-      modalButton('홈으로 돌아가기',goHome);
-      modalButton('소리·진동 설정',()=>showModal('settings'));
-      modalButton('게임 방법',()=>showModal(mode==='duel'?'duel-rules':'help'));
-      if(mode==='campaign'){
-        modalButton('점수 안내',()=>showModal('score-info'));
-              }
-      if(mode==='campaign')modalButton('다시 시작',()=>showModal('restart'));
-      else if(mode==='duel')modalButton('새 대결 시작',()=>showModal('duel-restart'));
-      else modalButton('오늘의 도전 규칙',()=>showModal('daily-info'));
+      modalButton('홈으로',goHome);
       audio.suspend(true);
     }
     else if(type==='restart') {
