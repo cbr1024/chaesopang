@@ -1360,7 +1360,7 @@
     else if(type==='pause') {
       $('modal').classList.add('pause-modal');$('modal-close').hidden=true;
       modalHeader('','일시 정지','sleep',null);
-      $('modal-content').innerHTML='<p class="pause-summary">'+(mode==='duel'?'컴퓨터 대결 · '+duel.snapshot().remainingTurns+'턴 남음':mode==='daily'?'오늘의 도전 · '+game.moves+'턴 남음':level+'단계 · '+LumiPlayStatus.formatDuration(timeStatus().remainingMs,{countdown:true})+' · 교환 '+game.moves+'회 남음')+'</p>'+(storageNotice?'<p class="save-note" role="alert">저장하지 못했어요. 저장 공간을 확인해 주세요.</p>':'');
+      $('modal-content').innerHTML='<p class="pause-summary">'+(mode==='duel'?'컴퓨터 대결 · '+duel.snapshot().remainingTurns+'턴 남음':mode==='daily'?'오늘의 도전 · '+game.moves+'턴 남음':level+'단계 · '+LumiPlayStatus.formatDuration(timeStatus().remainingMs,{countdown:true}))+'</p>'+(storageNotice?'<p class="save-note" role="alert">저장하지 못했어요. 저장 공간을 확인해 주세요.</p>':'');
       modalButton('이어서 하기',closeModal,true);
       modalButton('홈으로',goHome);
       audio.suspend(true);
