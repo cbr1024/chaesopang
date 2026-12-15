@@ -702,8 +702,12 @@
       return this._save();
     }
 
-    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay, publicRead = false } = {}) {
+    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay, publicRead = false, limit, offset = 0 } = {}) {
       const query = new URLSearchParams({ scope, period, level: String(level), ...(gameplay ? {gameplay} : {}),...(gameplay===COMPETITION&&this.competitionRuleset?{ruleset:this.competitionRuleset}:{}) });
+      if (limit !== undefined) {
+        query.set('limit', String(limit));
+        query.set('offset', String(offset));
+      }
       const route='/leaderboard?'+query.toString();
       // Public reads never require a new identity. Preserve a rejected credential
       // and its journal; only the explicit nickname form can reconnect it.

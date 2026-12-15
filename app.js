@@ -96,6 +96,8 @@
   }
   if(rankingRecovery.notice)initial.recoveryNotice=[initial.recoveryNotice,rankingRecovery.notice].filter(Boolean).join('\n\n');
   let rankRun=null, rankSubmission=null, rankStartIssue=null, rankRequest=0, rankFetch=0, rankRetry=null, rankScope="campaign", rankPeriod="week", rankStage=1, rankGameplay="competition-v1";
+  const RANKING_PAGE_SIZE=10;
+  let rankingPage=null;
   let sidebarSignature="", scoreTarget=-1, reactionSequence=0;
   LumiMobile.setHaptics(settings.haptics);
   const fx = new LumiFX({canvas:$('effects'),ambientCanvas:$('ambient'),boardEl:$('board')});
@@ -1529,23 +1531,82 @@
       finally{if(button.isConnected)button.disabled=false;}
     });
   }
-  async function loadRanking(request) {
-    const fetchId=++rankFetch,period=rankPeriod;
+  function loadRanking(request) {
+    if(!rankingVisible()||request!==rankRequest||!$('ranking-results'))return;
+    const page={request,fetchId:++rankFetch,period:rankPeriod,nextOffset:0,playerIds:new Set(),own:null,loading:false,failed:false};
+    rankingPage=page;
+    $('ranking-results').innerHTML='<div class="ranking-loading"><span class="mini-spinner"></span>불러오는 중…</div>';
+    $('ranking-own').replaceChildren();
+    if(ranking.pendingCount&&!ranking.getRecoveryState().required)retryRankings();
+    return fetchRankingPage(page);
+  }
+  function currentRankingPage(page) {
+    return rankingVisible()&&page.request===rankRequest&&page.fetchId===rankFetch&&$('ranking-results');
+  }
+  function emptyRanking(result,period) {
+    if(period==='week'&&result.week?.startsAt){
+      const start=new Date(result.week.startsAt);
+      if(Number.isFinite(start.getTime())){
+        const label=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
+        return esc(label)+'부터 시작한 이번 주에 등록된 기록이 없어요.';
+      }
+    }
+    return '아직 등록된 기록이 없어요.';
+  }
+  function rankingMoreButton(page,results) {
+    results.querySelector('#ranking-more')?.remove();
+    if(page.nextOffset===null)return;
+    const button=document.createElement('button');
+    button.type='button';button.id='ranking-more';button.className='secondary-button';
+    button.textContent=page.failed?'다음 순위 다시 시도':'순위 더 보기';
+    button.addEventListener('click',()=>fetchRankingPage(page));
+    results.append(button);
+  }
+  async function fetchRankingPage(page) {
+    if(!currentRankingPage(page)||page.loading||page.nextOffset===null)return;
+    const offset=page.nextOffset;
+    page.loading=true;page.failed=false;
+    const more=$('ranking-more');
+    if(more){more.disabled=true;more.textContent='불러오는 중…';}
     try {
-      if(ranking.pendingCount&&!ranking.getRecoveryState().required)retryRankings();
-      const result=await ranking.leaderboard({scope:'campaign',period,gameplay:'competition-v1',publicRead:true});
-      if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch||!$('ranking-results'))return;
-      const rows=result.entries||[];
-      $('ranking-results').innerHTML=rows.length?'<ol class="ranking-list">'+rows.map(e=>rankRow(e)).join('')+'</ol>':'<div class="simple-rank-empty">아직 등록된 기록이 없어요.</div>';
-      $('ranking-own').innerHTML=result.own&&!rows.some(e=>e.playerId===result.own.playerId)?'<div class="own-rank-label">내 기록</div><ol class="ranking-list">'+rankRow(result.own,true)+'</ol>':'';
+      const result=await ranking.leaderboard({scope:'campaign',period:page.period,gameplay:'competition-v1',publicRead:true,limit:RANKING_PAGE_SIZE,offset});
+      const results=currentRankingPage(page);
+      if(!results)return;
+      const rows=[];
+      for(const entry of result.entries||[]){
+        if(page.playerIds.has(entry.playerId))continue;
+        page.playerIds.add(entry.playerId);
+        rows.push(rankRow(entry));
+      }
+      page.nextOffset=Number.isSafeInteger(result.nextOffset)&&result.nextOffset>offset?result.nextOffset:null;
+      if(offset===0){
+        page.own=result.own;
+        results.innerHTML=rows.length?'<ol class="ranking-list">'+rows.join('')+'</ol>':'<div class="simple-rank-empty">'+emptyRanking(result,page.period)+'</div>';
+      }else results.querySelector('.ranking-list')?.insertAdjacentHTML('beforeend',rows.join(''));
+      const own=page.own;
+      $('ranking-own').innerHTML=own&&!page.playerIds.has(own.playerId)?'<div class="own-rank-label">내 기록</div><ol class="ranking-list">'+rankRow(own,true)+'</ol>':'';
+      rankingMoreButton(page,results);
       updateRankStatus();
     }catch(error){
-      if(!rankingVisible()||request!==rankRequest||fetchId!==rankFetch||!$('ranking-results'))return;
-      $('ranking-results').innerHTML='<div class="simple-rank-empty"><p>순위를 불러오지 못했어요.</p><button type="button" id="retry-ranking" class="secondary-button">다시 시도</button></div>';
-      $('ranking-own').replaceChildren();
-      $('retry-ranking').addEventListener('click',()=>loadRanking(request));
+      const results=currentRankingPage(page);
+      if(!results)return;
+      page.failed=true;
+      if(offset>0){rankingMoreButton(page,results);return;}
+      results.innerHTML='<div class="simple-rank-empty"><p>순위를 불러오지 못했어요.</p><button type="button" id="retry-ranking" class="secondary-button">다시 시도</button></div>';
+      $('retry-ranking').addEventListener('click',()=>loadRanking(page.request));
+    }finally{
+      page.loading=false;
     }
   }
+  window.addEventListener('scroll',event=>{
+    const page=rankingPage;
+    if(!page||page.loading||page.failed||!currentRankingPage(page))return;
+    const button=$('ranking-more'),target=event.target;
+    if(!button||button.disabled||(target instanceof Element&&!target.contains(button)))return;
+    const bottom=target instanceof Element?Math.min(window.innerHeight,target.getBoundingClientRect().bottom):window.innerHeight;
+    const bounds=button.getBoundingClientRect();
+    if(bounds.bottom>0&&bounds.top<=bottom+48)fetchRankingPage(page);
+  },{capture:true,passive:true});
   function rankingRecoveryModal() {
     const recovery=ranking.getRecoveryState();
     if(!recovery.required){closeModal();if(screen!=='ranking')showModal('ranking');return;}
