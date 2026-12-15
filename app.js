@@ -1548,7 +1548,7 @@
       const start=new Date(result.week.startsAt);
       if(Number.isFinite(start.getTime())){
         const label=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
-        return esc(label)+'부터 시작한 이번 주에 등록된 기록이 없어요.';
+        return '<p>이번 주에 등록된 기록이 없어요.</p><p>'+esc(label)+'부터 집계</p>';
       }
     }
     return '아직 등록된 기록이 없어요.';
