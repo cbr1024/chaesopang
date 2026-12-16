@@ -723,7 +723,12 @@
     if(game.won)resultDetails=LumiCompetitionProgress.complete(profile,game,level);
     if(game.won&&rankRun){
       const submittedEpoch=epoch;rankSubmission={status:'sending'};
-      ranking.finishRun().then(reply=>{if(submittedEpoch!==epoch)return;rankSubmission=reply.result?{status:'verified',result:reply.result}:{status:reply.queued?'queued':'error',error:reply.error};updateRankStatus();updateResultRanking();}).catch(error=>{if(submittedEpoch===epoch){rankSubmission={status:'error',error};updateResultRanking();}});
+      ranking.finishRun().then(reply=>{
+        if(reply.result?.ranked&&rankingVisible())loadRanking(rankRequest);
+        if(submittedEpoch!==epoch)return;
+        rankSubmission=reply.result?{status:'verified',result:reply.result}:{status:reply.queued?'queued':'error',error:reply.error};
+        updateRankStatus();updateResultRanking();
+      }).catch(error=>{if(submittedEpoch===epoch){rankSubmission={status:'error',error};updateResultRanking();}});
     }else if(game.over&&rankRun){ranking.abandonRun();rankRun=null;}
     const saved=rememberSession();if(gameEnded())resultDetails.persisted=saved;
     if(!deferUi)refreshTurnUI();
@@ -1020,7 +1025,10 @@
     if(screen==='online'&&next!=='online')onlineController?.close();
     const leavingPlay=screen==='play'&&next!=='play';
     if(leavingPlay){selectedItem=null;blastMode=false;view.select(null);setHint();}
-    if(screen==='ranking'&&next!=='ranking'){$('ranking-content').replaceChildren();rankRequest++;rankFetch++;}
+    if(screen==='ranking'&&next!=='ranking'){
+      rankingPage?.controller.abort();
+      $('ranking-content').replaceChildren();rankRequest++;rankFetch++;
+    }
     screen=next;document.body.dataset.v2Screen=screen;
     const playing=screen==='play',online=screen==='online',rankPage=screen==='ranking';$('v2-home').hidden=playing||online||rankPage;$('v2-ranking').hidden=!rankPage;$('online-screen').hidden=!online;$('v2-nav').hidden=playing||online;$('v2-playfield').hidden=!playing;$('v2-home-back').hidden=!(playing||online);
     $('v2-nav').querySelectorAll('[data-v2-nav]').forEach(b=>{if(b.dataset.v2Nav===(screen==='garden'?'home':screen))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
@@ -1533,7 +1541,8 @@
   }
   function loadRanking(request) {
     if(!rankingVisible()||request!==rankRequest||!$('ranking-results'))return;
-    const page={request,fetchId:++rankFetch,period:rankPeriod,nextOffset:0,playerIds:new Set(),own:null,loading:false,failed:false};
+    rankingPage?.controller.abort();
+    const page={request,fetchId:++rankFetch,period:rankPeriod,nextOffset:0,playerIds:new Set(),own:null,loading:false,failed:false,controller:new AbortController()};
     rankingPage=page;
     $('ranking-results').innerHTML='<div class="ranking-loading"><span class="mini-spinner"></span>불러오는 중…</div>';
     $('ranking-own').replaceChildren();
@@ -1541,17 +1550,7 @@
     return fetchRankingPage(page);
   }
   function currentRankingPage(page) {
-    return rankingVisible()&&page.request===rankRequest&&page.fetchId===rankFetch&&$('ranking-results');
-  }
-  function emptyRanking(result,period) {
-    if(period==='week'&&result.week?.startsAt){
-      const start=new Date(result.week.startsAt);
-      if(Number.isFinite(start.getTime())){
-        const label=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
-        return '<p>이번 주에 등록된 기록이 없어요.</p><p>'+esc(label)+'부터 집계</p>';
-      }
-    }
-    return '아직 등록된 기록이 없어요.';
+    return !page.controller.signal.aborted&&rankingVisible()&&page.request===rankRequest&&page.fetchId===rankFetch&&$('ranking-results');
   }
   function rankingMoreButton(page,results) {
     results.querySelector('#ranking-more')?.remove();
@@ -1569,7 +1568,10 @@
     const more=$('ranking-more');
     if(more){more.disabled=true;more.textContent='불러오는 중…';}
     try {
-      const result=await ranking.leaderboard({scope:'campaign',period:page.period,gameplay:'competition-v1',publicRead:true,limit:RANKING_PAGE_SIZE,offset});
+      const result=await ranking.leaderboard({
+        scope:'campaign',period:page.period,gameplay:'competition-v1',publicRead:true,
+        limit:RANKING_PAGE_SIZE,offset,signal:page.controller.signal
+      });
       const results=currentRankingPage(page);
       if(!results)return;
       const rows=[];
@@ -1581,7 +1583,7 @@
       page.nextOffset=Number.isSafeInteger(result.nextOffset)&&result.nextOffset>offset?result.nextOffset:null;
       if(offset===0){
         page.own=result.own;
-        results.innerHTML=rows.length?'<ol class="ranking-list">'+rows.join('')+'</ol>':'<div class="simple-rank-empty">'+emptyRanking(result,page.period)+'</div>';
+        results.innerHTML=rows.length?'<ol class="ranking-list">'+rows.join('')+'</ol>':'<div class="simple-rank-empty">선택한 기간에 등록된 순위 기록이 없어요.</div>';
       }else results.querySelector('.ranking-list')?.insertAdjacentHTML('beforeend',rows.join(''));
       const own=page.own;
       $('ranking-own').innerHTML=own&&!page.playerIds.has(own.playerId)?'<div class="own-rank-label">내 기록</div><ol class="ranking-list">'+rankRow(own,true)+'</ol>':'';

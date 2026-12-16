@@ -468,6 +468,7 @@
         if (requestPlayerId && this._state.authError?.playerId === requestPlayerId) { this._state.authError = null; this._save(); }
         return value;
       } catch (error) {
+        if (parentSignal?.aborted) throw new RankingError('REQUEST_ABORTED', '랭킹 연결을 중단했어요.');
         const failure = error instanceof RankingError ? error : new RankingError(controller.signal.aborted ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR', route.startsWith('/duels')?'대결 서버 응답을 확인하지 못했어요. 다시 연결해 같은 대결 상태를 확인해 주세요.':'연결이 원활하지 않아요. 기록을 보관하고 다시 시도할게요.');
         // Keep support diagnostics useful without logging credentials, payloads,
         // player IDs, query strings or a server-provided error message.
@@ -702,7 +703,7 @@
       return this._save();
     }
 
-    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay, publicRead = false, limit, offset = 0 } = {}) {
+    async leaderboard({ scope = 'campaign', period = 'all', level = 1, gameplay, publicRead = false, limit, offset = 0, signal } = {}) {
       const query = new URLSearchParams({ scope, period, level: String(level), ...(gameplay ? {gameplay} : {}),...(gameplay===COMPETITION&&this.competitionRuleset?{ruleset:this.competitionRuleset}:{}) });
       if (limit !== undefined) {
         query.set('limit', String(limit));
@@ -712,8 +713,8 @@
       // Public reads never require a new identity. Preserve a rejected credential
       // and its journal; only the explicit nickname form can reconnect it.
       const anonymous=publicRead&&(!this._identity||this.getRecoveryState().required);
-      try{return this._validateGameplayResponse(await this._request(route,{auth:!anonymous}),gameplay);}
-      catch(error){if(publicRead&&!anonymous&&error.authRequired)return this._validateGameplayResponse(await this._request(route,{auth:false}),gameplay);throw error;}
+      try{return this._validateGameplayResponse(await this._request(route,{auth:!anonymous,signal}),gameplay);}
+      catch(error){if(publicRead&&!anonymous&&error.authRequired)return this._validateGameplayResponse(await this._request(route,{auth:false,signal}),gameplay);throw error;}
     }
 
     async claimWeekly(goalId, buddyType, weekKey) {
