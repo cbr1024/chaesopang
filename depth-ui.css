@@ -735,7 +735,7 @@ body[data-duels-enabled="false"] #v2-ranking .simple-page-heading{padding-right:
 .simple-ranking .rank-period{margin:0 0 14px}
 .simple-ranking .simple-rank-table,.simple-ranking #ranking-own:not(:empty){
   background:linear-gradient(155deg,#fff,#f9f6ff);border:1px solid #dfddec;
-  border-radius:16px;padding:4px 9px 8px;box-shadow:0 3px 0 #c9c3db55;
+  border-radius:16px;padding:4px 9px 8px;padding-inline-end:17px;box-shadow:0 3px 0 #c9c3db55;
 }
 .simple-ranking .simple-rank-heading,.simple-ranking .rank-row{
   display:grid;grid-template-columns:36px minmax(0,1fr) 72px 90px;
@@ -760,12 +760,13 @@ body[data-duels-enabled="false"] #v2-ranking .simple-page-heading{padding-right:
 .simple-ranking #ranking-own:not(:empty){margin-top:12px}
 .simple-ranking .own-rank-label{margin:7px 4px;color:#625b7a}
 @media(max-width:350px){
- .simple-ranking .simple-rank-table,.simple-ranking #ranking-own:not(:empty){padding-inline:5px}
+ .simple-ranking .simple-rank-table,.simple-ranking #ranking-own:not(:empty){padding-inline:5px 13px}
  .simple-ranking .simple-rank-heading,.simple-ranking .rank-row{grid-template-columns:28px minmax(0,1fr) 66px 82px;gap:4px;padding-inline:3px}
  .simple-ranking .rank-person>strong,.simple-ranking .simple-rank-level,.simple-ranking .rank-points{font-size:12px}
 }
 
 .simple-ranking .ranking-results,.simple-ranking .ranking-list{margin:0;padding:0;border:0;box-shadow:none;background:none;list-style:none}
+.simple-ranking .ranking-results{max-height:none;overflow:visible;scrollbar-gutter:auto}
 .simple-ranking .rank-row,.simple-ranking .rank-row.is-you{border:0;border-bottom:1px solid #e9e5f0;padding:8px 4px}
 .simple-ranking .rank-row:last-child{border-bottom:0}
 @media(max-width:350px){.simple-ranking .rank-row,.simple-ranking .rank-row.is-you{padding-inline:3px}}
