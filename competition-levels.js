@@ -24,7 +24,7 @@
   function matchesState(state,level=state?.level){
     try{return select(revisionForState(state)).matchesState(state,level);}catch{return false;}
   }
-  const forState=state=>get(state.level,revisionForState(state));
+  const forState=state=>revisionForState(state)===CONTENT_REVISION?V3.forState(state):get(state.level,revisionForState(state));
   const page=(start,count=12,version=CONTENT_REVISION)=>select(version).page(start,count,version);
   return Object.freeze({...V3,REVISION,CONTENT_REVISION,LEGACY_REVISION:REVISION,
     PREVIOUS_CONTENT_REVISION:'competition-v2',SUPPORTED_CONTENT_REVISIONS:Object.freeze(Object.keys(versions)),

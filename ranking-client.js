@@ -10,7 +10,8 @@
   const COMPETITION='competition-v1', COMPETITION_REVISION='competition-ranking-1';
   const COMPETITION_LEGACY_RULESET='lumi-49a42344390c36259b7cbd50';
   const COMPETITION_PREVIOUS_RULESET='lumi-39a69ae976670de263f34161';
-  const COMPETITION_HISTORICAL_RULESETS=Object.freeze([COMPETITION_LEGACY_RULESET,COMPETITION_PREVIOUS_RULESET]);
+  const COMPETITION_VARIABLE_MOVES_RULESET='lumi-8b9f4e6ab1651d219f1ca13f';
+  const COMPETITION_HISTORICAL_RULESETS=Object.freeze([COMPETITION_LEGACY_RULESET,COMPETITION_PREVIOUS_RULESET,COMPETITION_VARIABLE_MOVES_RULESET]);
   const competitionApi=typeof module==='object'&&module.exports?require('./engine-competition.js'):root.LumiCompetitionEngine;
   const competitionStateVersion=competitionApi?.STATE_VERSION||7;
   const competitionStateVersions=competitionApi?.SUPPORTED_STATE_VERSIONS||Object.freeze([5,6,7]);

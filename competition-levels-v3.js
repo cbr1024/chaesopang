@@ -205,7 +205,7 @@
     const countKind=id=>cfg.selected.filter(m=>m.key===id).length;
     const gates=gateCount();
     const work=blockers.reduce((n,p)=>n+p.hp,0)+buds.reduce((n,p)=>n+p.hp*.5,0)+terrain.reduce((n,p)=>n+p.hp*.7,0)+delivery.length*3+countKind('charge-lock')*8+latentFrost*2+gates*2+overlapGoals;
-    const moves=cfg.onboarding?34-Math.floor((level-1)/10):Math.max(25,Math.min(40,Math.round(28+work*.5+(cfg.pace==='relief'?4:cfg.pace==='hard'?-2:0))));
+    const moves=cfg.onboarding?34:Math.max(25,Math.min(40,Math.round(28+work*.5+(cfg.pace==='relief'?4:cfg.pace==='hard'?-2:0))));
     const instructions={floor:'바닥 지우기',crate:'상자 열기',frost:'얼음 지우기',trap:'도구로 덫 해제',delivery:'아래로 배송하기',weed:'덩굴 제거',
       'color-lock':'같은 채소로 상자 열기','burst-crate':'연쇄 상자 열기','charge-lock':'두 번 연속 맞혀 상자 열기','support-crate':'상자 속 가로팡 꺼내기','frost-crate':'상자 열고 얼음 지우기'};
     const features=Array.from(new Set(cfg.selected.map(m=>m.key)));
@@ -234,7 +234,7 @@
   const grid=(entries,empty,map)=>{const result=Array.from({length:6},()=>Array.from({length:6},()=>empty));for(const p of entries)result[p.r][p.c]=map(p);return result;};
   function matchesState(state,level=state?.level){
     try{
-      revisionForState(state);const d=get(level),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+      revisionForState(state);const d=forState(state),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
       if(state.version!==STATE_VERSION||state.level!==level||state.rulesRevision!==REVISION||state.scoringVersion!==4)return false;
       for(const [field,value]of Object.entries({rows:6,cols:6,types:d.types,initialMoves:d.moves,target:d.target,requireScore:false}))if(state[field]!==value)return false;
       if(!same(state.buddy,d.buddy)||!same(state.objectives,d.objectives)||!same(state.mask,d.mask)||!same(state.deliveryExits,d.deliveryExits))return false;
@@ -244,6 +244,19 @@
     }catch{return false;}
   }
   function page(start,count=12){checked(start);if(!Number.isSafeInteger(count)||count<1||count>100)throw new RangeError('Page size must be 1–100');return Array.from({length:Math.min(count,MAX_LEVEL-start+1)},(_,i)=>get(start+i));}
-  function forState(state){revisionForState(state);return get(state.level);}
-  return freeze({REVISION,CONTENT_REVISION,STATE_VERSION,MAX_LEVEL,INTRO_LEVELS,MAX_OBSTACLES,FIRST_SHAPE_LEVEL,MAX_DIFFICULTY_BAND,SHAPE_COUNT:SHAPES.length,PROFILE_COUNT:MECHANICS.length,MECHANICS,fixedSeed,get,options:get,page,matchesState,revisionForState,forState});
+  // Already issued v3 boards retain the exact move allowance used to score them.
+  function beforeFixedMoves(level){
+    const current=get(level);
+    if(level>INTRO_LEVELS||level<=10)return current;
+    return Object.freeze({...current,moves:34-Math.floor((level-1)/10)});
+  }
+  function forState(state){
+    revisionForState(state);
+    const current=get(state.level);
+    if(current.moves===state.initialMoves)return current;
+    const old=beforeFixedMoves(state.level);
+    if(old.moves!==state.initialMoves)throw new TypeError('Unknown competition move allowance');
+    return old;
+  }
+  return freeze({REVISION,CONTENT_REVISION,STATE_VERSION,MAX_LEVEL,INTRO_LEVELS,MAX_OBSTACLES,FIRST_SHAPE_LEVEL,MAX_DIFFICULTY_BAND,SHAPE_COUNT:SHAPES.length,PROFILE_COUNT:MECHANICS.length,MECHANICS,fixedSeed,get,beforeFixedMoves,options:get,page,matchesState,revisionForState,forState});
 });

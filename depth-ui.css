@@ -733,6 +733,7 @@ body[data-duels-enabled="false"] #v2-ranking .simple-page-heading{padding-right:
 
 /* A single leaderboard: stage first, then score. */
 .simple-ranking .rank-period{margin:0 0 14px}
+.simple-ranking #recover-ranking{display:block;width:100%;min-height:44px;margin:0 0 14px}
 .simple-ranking .simple-rank-table,.simple-ranking #ranking-own:not(:empty){
   background:linear-gradient(155deg,#fff,#f9f6ff);border:1px solid #dfddec;
   border-radius:16px;padding:4px 9px 8px;padding-inline-end:17px;box-shadow:0 3px 0 #c9c3db55;

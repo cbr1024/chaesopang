@@ -1297,6 +1297,7 @@
   window.addEventListener('resize',fitProfileControls,{passive:true});
   window.visualViewport?.addEventListener('resize',fitProfileControls,{passive:true});
   window.visualViewport?.addEventListener('scroll',fitProfileControls,{passive:true});
+  let pendingProfileSave=null;
   async function finishProfile(localOnly){
     if(profileBusy||sessionInterrupted)return;
     const input=$('cult-nickname'),status=$('profile-status');if(!input||!status)return;
@@ -1304,15 +1305,20 @@
     if(length<2||length>16||!/^[\p{L}\p{N}][\p{L}\p{N} _.-]*[\p{L}\p{N}]$/u.test(name)){
       status.textContent='닉네임은 2~16자예요. 처음과 끝은 글자나 숫자로 입력해 주세요.';input.setAttribute('aria-invalid','true');input.focus();return;
     }
-    const currentName=ranking.getIdentity()?.nickname;
-    if(!localOnly&&currentName&&!ranking.getRecoveryState().required&&name.toLowerCase()===currentName.normalize('NFKC').trim().replace(/ +/g,' ').toLowerCase()){
+    const current=ranking.getIdentity();
+    const editing=!localOnly&&current&&!ranking.getRecoveryState().required;
+    const retrySave=editing&&pendingProfileSave?.id===current.id&&pendingProfileSave.nickname===current.nickname&&name===current.nickname;
+    if(editing&&!retrySave&&current.nickname&&name.toLowerCase()===current.nickname.normalize('NFKC').trim().replace(/ +/g,' ').toLowerCase()){
       status.textContent='이미 사용 중인 닉네임이에요.';input.setAttribute('aria-invalid','true');input.focus();return;
     }
     profileBusy=true;input.removeAttribute('aria-invalid');
     const buttons=[...$('modal').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);input.readOnly=true;
-    status.textContent=localOnly?'저장 중…':'닉네임 확인 중…';
+    status.textContent=localOnly||retrySave?'저장 중…':'닉네임 확인 중…';
     try{
-      if(!localOnly){
+      if(retrySave){
+        // With an existing identity, register() flushes a failed journal without another request.
+        await ranking.register();
+      }else if(!localOnly){
         if(ranking.getIdentity()){
           const confirmed=$('competition-profile-form')?.querySelector('[data-reconnect="true"]');
           try{await ranking.setNickname(name);}
@@ -1328,10 +1334,16 @@
           }
         }else await ranking.register(name);
       }
-      competition.nickname=ranking.getIdentity()?.nickname||name;competition.onboarded=true;
+      pendingProfileSave=ranking.getIdentity();
+      competition.nickname=pendingProfileSave?.nickname||name;competition.onboarded=true;
       if(!persist())throw Error('기기에 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 눌러 주세요.');
+      pendingProfileSave=null;
       profileBusy=false;closeModal();renderHome();updateRankStatus();
     }catch(error){
+      if(error.code==='STORAGE_UNAVAILABLE'){
+        const confirmed=ranking.getIdentity();
+        if(confirmed?.nickname===name&&current?.nickname!==name)pendingProfileSave=confirmed;
+      }
       if(error.code==='NICKNAME_TAKEN'){status.textContent='이미 사용 중인 닉네임이에요.';input.setAttribute('aria-invalid','true');}
       else if(error.code==='INVALID_TOKEN'){profileReconnectPrompt();}
       else status.textContent=error.message||'닉네임을 저장하지 못했어요. 다시 시도해 주세요.';
@@ -1539,6 +1551,16 @@
       finally{if(button.isConnected)button.disabled=false;}
     });
   }
+  function syncRankingRecovery(){
+    const content=rankingContent(),button=content.querySelector('#recover-ranking');
+    if(!ranking.getRecoveryState().required){button?.remove();return;}
+    if(button)return;
+    const reconnect=document.createElement('button');
+    reconnect.type='button';reconnect.id='recover-ranking';reconnect.className='secondary-button';
+    reconnect.textContent='랭킹 계정 다시 연결';
+    reconnect.addEventListener('click',()=>showModal('ranking-recovery'));
+    content.querySelector('.simple-rank-table')?.before(reconnect);
+  }
   function loadRanking(request) {
     if(!rankingVisible()||request!==rankRequest||!$('ranking-results'))return;
     rankingPage?.controller.abort();
@@ -1546,6 +1568,7 @@
     rankingPage=page;
     $('ranking-results').innerHTML='<div class="ranking-loading"><span class="mini-spinner"></span>불러오는 중…</div>';
     $('ranking-own').replaceChildren();
+    syncRankingRecovery();
     if(ranking.pendingCount&&!ranking.getRecoveryState().required)retryRankings();
     return fetchRankingPage(page);
   }
@@ -1598,6 +1621,7 @@
       $('retry-ranking').addEventListener('click',()=>loadRanking(page.request));
     }finally{
       page.loading=false;
+      if(currentRankingPage(page))syncRankingRecovery();
     }
   }
   window.addEventListener('scroll',event=>{
